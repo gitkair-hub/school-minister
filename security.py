@@ -40,10 +40,58 @@ def check(conn, kind: str, key: str, limit: int, window: int) -> None:
         raise RateLimited(max(1, free_at - db.now()))
 
 
+def _cleanup(conn) -> None:
+    """Удаляет записи старше суток. Не на каждый запрос, а примерно на каждый двадцатый: так базе легче."""
+    if secrets.randbelow(20) == 0:
+        conn.execute("DELETE FROM rate_events WHERE ts < ?", (db.now() - 24 * 3600,))
+
+
 def record(conn, kind: str, key: str) -> None:
-    """Записывает событие и заодно чистит записи старше суток."""
+    """Записывает событие (изредка заодно чистит старые записи)."""
     conn.execute("INSERT INTO rate_events (kind, key, ts) VALUES (?, ?, ?)", (kind, key, db.now()))
-    conn.execute("DELETE FROM rate_events WHERE ts < ?", (db.now() - 24 * 3600,))
+    _cleanup(conn)
+
+
+# ---------------------------------------------------------------- неверные пароли и коды: устройство + IP
+# Основной лимит считается на УСТРОЙСТВО (cookie): один ученик не может закрыть вход или проверку всей школе.
+# Запасной, более высокий лимит — на IP: иначе очистка cookie каждый раз давала бы «новое устройство».
+
+def check_attempts(conn, kind: str, device: str, ip: str, device_limit: int, ip_limit: int, window: int) -> None:
+    """Бросает RateLimited, если исчерпан лимит устройства или запасной лимит IP."""
+    check(conn, kind, device, device_limit, window)
+    check(conn, kind + "_ip", ip, ip_limit, window)
+
+
+def record_failure(conn, kind: str, device: str, ip: str) -> None:
+    record(conn, kind, device)
+    record(conn, kind + "_ip", ip)
+
+
+def _record_id(conn, kind: str, key: str) -> int:
+    cur = conn.execute(
+        "INSERT INTO rate_events (kind, key, ts) VALUES (?, ?, ?) RETURNING id", (kind, key, db.now())
+    )
+    return cur.fetchall()[0][0]
+
+
+def reserve_attempt(conn, kind: str, device: str, ip: str, device_limit: int, ip_limit: int, window: int) -> list:
+    """Проверяет лимит и СРАЗУ занимает попытку — одной неделимой операцией.
+
+    Зачем так: при «проверить, потом записать неудачу» сто параллельных запросов успевали бы все пройти
+    проверку до первой записи. Здесь они выстраиваются в очередь, и сверх лимита не пройдёт ни один.
+    Если попытка оказалась удачной (пароль верный), её надо вернуть: refund_attempt(conn, ids).
+    """
+    with db.tx(conn):
+        check_attempts(conn, kind, device, ip, device_limit, ip_limit, window)
+        ids = [_record_id(conn, kind, device), _record_id(conn, kind + "_ip", ip)]
+        _cleanup(conn)
+    return ids
+
+
+def refund_attempt(conn, ids) -> None:
+    """Возвращает занятые попытки (удачный вход не должен расходовать лимит неверных паролей)."""
+    for event_id in ids:
+        conn.execute("DELETE FROM rate_events WHERE id = ?", (event_id,))
 
 
 def new_device_token() -> str:

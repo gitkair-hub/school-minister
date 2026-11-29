@@ -14,6 +14,7 @@
       <nav aria-label="Основное меню">
         <a href="{{ url_for('index') }}">Написать</a>
         <a href="{{ url_for('status') }}">Проверить статус</a>
+        {% if is_mod %}<a href="{{ url_for('moderator') }}">Модерация</a>{% endif %}
       </nav>
     </div>
   </header>

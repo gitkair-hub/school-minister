@@ -3,7 +3,7 @@ import math
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from flask import (Flask, abort, flash, make_response, redirect, render_template,
+from flask import (Flask, abort, flash, g, make_response, redirect, render_template,
                    request, session, url_for)
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -16,7 +16,7 @@ DEVICE_COOKIE = "did"
 
 app = Flask(__name__)
 app.secret_key = config.load_secret_key()
-app.permanent_session_lifetime = timedelta(hours=config.SESSION_HOURS)
+app.permanent_session_lifetime = timedelta(minutes=config.SESSION_MINUTES)
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
@@ -71,11 +71,33 @@ def add_headers(resp):
     resp.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'"
     if not request.path.startswith("/static"):
         resp.headers["Cache-Control"] = "no-store"  # страницы с кодами и ответами не кэшируем
+    new_token = g.get("new_device_token")
+    if new_token:
+        # Устройство «запоминается» случайным токеном в cookie на год.
+        resp.set_cookie(DEVICE_COOKIE, new_token, max_age=365 * 24 * 3600, httponly=True,
+                        samesite="Lax", secure=config.COOKIE_SECURE)
     return resp
 
 
 def ip() -> str:
     return request.remote_addr or "unknown"
+
+
+def device_token() -> str:
+    """Токен этого устройства из cookie. Если cookie ещё нет — создаём новый; ответ запомнит его (см. add_headers)."""
+    token = request.cookies.get(DEVICE_COOKIE)
+    if not token:
+        token = g.get("new_device_token") or security.new_device_token()
+        g.new_device_token = token
+    return token
+
+
+def parse_page(raw) -> int:
+    """Номер страницы из адреса; всё, что не похоже на число, — первая страница."""
+    try:
+        return max(1, int(raw))
+    except (TypeError, ValueError):
+        return 1
 
 
 def minutes(seconds: int) -> int:
@@ -96,6 +118,17 @@ def not_found(_e):
     return error_page(404, "Страница не найдена", "Проверьте адрес или вернитесь на главную.")
 
 
+@app.errorhandler(405)
+def method_not_allowed(_e):
+    return error_page(405, "Так нельзя", "Эта страница так не открывается. Вернитесь на главную.")
+
+
+@app.errorhandler(500)
+def server_error(_e):
+    # Текст ошибки ученику не показываем; Flask уже записал полный traceback в лог.
+    return error_page(500, "Что-то пошло не так", "Ошибка на нашей стороне. Попробуйте ещё раз через минуту.")
+
+
 # ---------------------------------------------------------------- ученик
 
 @app.get("/")
@@ -106,7 +139,7 @@ def index():
 @app.post("/")
 def submit():
     clean, errors = tickets.clean_form(request.form)
-    token = request.cookies.get(DEVICE_COOKIE) or security.new_device_token()
+    token = device_token()
     limited = None
 
     if errors:
@@ -123,9 +156,6 @@ def submit():
                 render_template("submit.html", values=request.form, errors={}, limited=limited), 429
             )
 
-    # Устройство «запоминается» случайным токеном в cookie на год.
-    resp.set_cookie(DEVICE_COOKIE, token, max_age=365 * 24 * 3600, httponly=True,
-                    samesite="Lax", secure=config.COOKIE_SECURE)
     return resp
 
 
@@ -136,8 +166,10 @@ def status():
         return render_template("status.html", ticket=None, searched=False)
 
     conn = db.get()
+    device = security.device_key(device_token())
     try:
-        security.check(conn, "lookup_fail", ip(), config.LOOKUP_FAIL_LIMIT, config.LOOKUP_WINDOW)
+        security.check_attempts(conn, "lookup_fail", device, ip(), config.LOOKUP_FAIL_LIMIT,
+                                config.LOOKUP_IP_FAIL_LIMIT, config.LOOKUP_WINDOW)
     except security.RateLimited as e:
         return error_page(429, "Слишком много неверных кодов",
                           f"Попробуйте снова через {minutes(e.retry_after)} мин.")
@@ -145,7 +177,7 @@ def status():
     code = tickets.normalize_code(raw)
     ticket = tickets.get_by_code(conn, code) if code else None
     if ticket is None:
-        security.record(conn, "lookup_fail", ip())  # подбор кодов упирается в лимит
+        security.record_failure(conn, "lookup_fail", device, ip())  # подбор кодов упирается в лимит
         return render_template("status.html", ticket=None, searched=True, raw=raw), 404
     return render_template("status.html", ticket=ticket, searched=True,
                            is_new=request.args.get("new") == "1")
@@ -161,18 +193,21 @@ def moderator_login():
 
     conn = db.get()
     try:
-        security.check(conn, "login_fail", ip(), config.LOGIN_FAIL_LIMIT, config.LOGIN_WINDOW)
+        attempt = security.reserve_attempt(
+            conn, "login_fail", security.device_key(device_token()), ip(),
+            config.LOGIN_FAIL_LIMIT, config.LOGIN_IP_FAIL_LIMIT, config.LOGIN_WINDOW)
     except security.RateLimited as e:
         return render_template("login.html", configured=configured,
                                error=f"Слишком много попыток. Подождите {minutes(e.retry_after)} мин."), 429
 
     if security.check_moderator_password(request.form.get("password", "")):
+        security.refund_attempt(conn, attempt)  # верный пароль не расходует лимит неверных
         session.clear()  # новая сессия после входа
         session.permanent = True
         session["mod"] = True
         return redirect(url_for("moderator"))
 
-    security.record(conn, "login_fail", ip())
+    # попытка уже занята (reserve_attempt), так что неверный пароль больше ничего не записывает
     return render_template("login.html", error="Неверный пароль.", configured=configured), 401
 
 
@@ -182,13 +217,19 @@ def moderator_logout():
     return redirect(url_for("moderator_login"))
 
 
-def render_moderator(status_filter: str, error=None, draft=None, code=200):
+def render_moderator(status_filter: str, page: int = 1, error=None, draft=None, code=200):
     conn = db.get()
+    all_counts = tickets.counts(conn)
+    total = all_counts[status_filter] if status_filter else all_counts["all"]
+    pages = max(1, math.ceil(total / config.PAGE_SIZE))
+    page = min(max(page, 1), pages)  # страницу «99» превращаем в последнюю
     return render_template(
         "moderator.html",
-        rows=tickets.list_tickets(conn, status_filter),
-        counts=tickets.counts(conn),
+        rows=tickets.list_tickets(conn, status_filter, page),
+        counts=all_counts,
         current=status_filter,
+        page=page,
+        pages=pages,
         error=error,
         draft=draft or {},  # то, что модератор успел ввести, — чтобы не потерять при ошибке
     ), code
@@ -200,7 +241,7 @@ def moderator():
     status_filter = request.args.get("status", "")
     if status_filter not in config.STATUSES:
         status_filter = ""
-    return render_moderator(status_filter)
+    return render_moderator(status_filter, parse_page(request.args.get("page")))
 
 
 @app.post("/moderator/tickets/<int:ticket_id>")
@@ -210,6 +251,7 @@ def moderator_update(ticket_id):
     back = f.get("back_status", "")
     if back not in config.STATUSES:
         back = ""
+    back_page = parse_page(f.get("back_page"))
     try:
         version = int(f.get("version", ""))
     except ValueError:
@@ -221,14 +263,15 @@ def moderator_update(ticket_id):
     except tickets.NotFound:
         abort(404)
     except tickets.Conflict:
-        return render_moderator(back, draft={ticket_id: f}, code=409, error=(
+        return render_moderator(back, back_page, draft={ticket_id: f}, code=409, error=(
             ticket_id, "Пока вы писали, это обращение уже изменил другой модератор. "
                        "Ниже — свежая версия, ваш текст сохранён в форме. Проверьте и отправьте ещё раз."))
     except tickets.Invalid as e:
-        return render_moderator(back, draft={ticket_id: f}, code=422, error=(ticket_id, str(e)))
+        return render_moderator(back, back_page, draft={ticket_id: f}, code=422, error=(ticket_id, str(e)))
 
     flash("Сохранено.")
-    return redirect(url_for("moderator", status=back or None) + f"#t{ticket_id}")
+    return redirect(url_for("moderator", status=back or None,
+                            page=back_page if back_page > 1 else None) + f"#t{ticket_id}")
 
 
 if __name__ == "__main__":

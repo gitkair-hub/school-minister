@@ -7,6 +7,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 # --- окружение должно быть настроено ДО импорта приложения ---
 _TMP = tempfile.mkdtemp()
@@ -373,6 +374,79 @@ class HeadersTests(Base):
         self.assertIn("default-src 'self'", page.headers["Content-Security-Policy"])
         self.assertEqual(page.headers["Cache-Control"], "no-store")
         self.assertNotIn("<script>", page.get_data(as_text=True).replace('<script src=', ''))  # нет inline-скриптов
+
+
+class DeviceLockoutTests(Base):
+    """Блокировка по устройству: один ученик не закрывает вход и проверку всей школе."""
+
+    def test_password_lock_is_per_device(self):
+        for _ in range(config.LOGIN_FAIL_LIMIT):
+            self.assertEqual(self.post(self.client, "/moderator/login", password="nope").status_code, 401)
+        # это устройство заблокировано, даже верный пароль уже не примут
+        self.assertEqual(self.post(self.client, "/moderator/login", password=PASSWORD).status_code, 429)
+        moderator = self.new_client()  # тот же IP, но другое устройство
+        self.login(moderator)
+
+    def test_code_lookup_lock_is_per_device(self):
+        for i in range(config.LOOKUP_FAIL_LIMIT):
+            self.assertEqual(self.client.get("/status", query_string={"code": f"ZZZZ-ZZ{i}2"}).status_code, 404)
+        self.assertEqual(self.client.get("/status", query_string={"code": "ZZZZ-ZZZ2"}).status_code, 429)
+        other = self.new_client()  # тот же IP, другое устройство
+        self.assertEqual(other.get("/status", query_string={"code": "ZZZZ-ZZZ2"}).status_code, 404)
+
+    def test_ip_backstop_stops_cookie_clearing(self):
+        old = config.LOGIN_IP_FAIL_LIMIT
+        config.LOGIN_IP_FAIL_LIMIT = 3
+        try:
+            for _ in range(3):  # каждый раз «новое устройство» (cookie очищены)
+                self.assertEqual(self.post(self.new_client(), "/moderator/login", password="nope").status_code, 401)
+            self.assertEqual(self.post(self.new_client(), "/moderator/login", password="nope").status_code, 429)
+        finally:
+            config.LOGIN_IP_FAIL_LIMIT = old
+
+    def test_successful_logins_do_not_use_up_attempts(self):
+        for _ in range(config.LOGIN_FAIL_LIMIT + 2):
+            self.login(self.client)
+
+
+class PaginationTests(Base):
+    def test_moderator_can_reach_every_ticket(self):
+        old = config.PAGE_SIZE
+        config.PAGE_SIZE = 3
+        try:
+            conn = db.connect()
+            for i in range(7):
+                conn.execute(
+                    "INSERT INTO tickets (code, category, text, created_at, updated_at) VALUES (?, 'tech', 'т', ?, ?)",
+                    (f"AAAA-AAA{i + 2}", i + 1, i + 1),
+                )
+            conn.close()
+            self.login(self.client)
+
+            def shown(**args):
+                return self.client.get("/moderator", query_string=args).get_data(as_text=True).count('class="ticket"')
+
+            self.assertEqual([shown(page=p) for p in (1, 2, 3)], [3, 3, 1])
+            self.assertEqual(shown(page=99), 1)     # слишком большой номер -> последняя страница
+            self.assertEqual(shown(page="abc"), 3)  # не число -> первая страница
+        finally:
+            config.PAGE_SIZE = old
+
+
+class ErrorPageTests(Base):
+    def test_wrong_method_shows_friendly_page(self):
+        r = self.client.put("/")
+        self.assertEqual(r.status_code, 405)
+        self.assertIn("На главную", r.get_data(as_text=True))
+
+    def test_unexpected_error_shows_friendly_page_without_details(self):
+        self.login(self.client)
+        with mock.patch.object(tickets, "list_tickets", side_effect=RuntimeError("boom")):
+            r = self.client.get("/moderator")
+        html = r.get_data(as_text=True)
+        self.assertEqual(r.status_code, 500)
+        self.assertIn("На главную", html)
+        self.assertNotIn("boom", html)
 
 
 if __name__ == "__main__":

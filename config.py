@@ -35,8 +35,9 @@ STATUSES = {
     "rejected": "Отклонено",
 }
 # Разрешённые переходы статусов. Из «решено» и «отклонено» выхода нет.
+# Отклонить можно сразу из «новое» (спам, дубликат), не беря в работу.
 NEXT_STATUSES = {
-    "new": ["in_progress"],
+    "new": ["in_progress", "rejected"],
     "in_progress": ["resolved", "rejected"],
     "resolved": [],
     "rejected": [],
@@ -58,16 +59,19 @@ REASON_MAX = 500
 DEVICE_LIMIT = 3                      # обращений с одного устройства...
 SUBMIT_WINDOW = 60 * 60               # ...за этот период (1 час)
 IP_LIMIT = int(os.environ.get("IP_LIMIT", "30"))   # запасной потолок на один IP (в школе много учеников за одним IP)
-LOOKUP_FAIL_LIMIT = 10                # неверных кодов с одного IP...
+LOOKUP_FAIL_LIMIT = 10                # неверных кодов с ОДНОГО УСТРОЙСТВА (cookie)...
 LOOKUP_WINDOW = 10 * 60               # ...за 10 минут
-LOGIN_FAIL_LIMIT = 5                  # неверных паролей модератора с одного IP...
+LOOKUP_IP_FAIL_LIMIT = 100            # запасной потолок на весь IP (в школе много учеников за одним IP)
+LOGIN_FAIL_LIMIT = 5                  # неверных паролей модератора с ОДНОГО УСТРОЙСТВА (cookie)...
 LOGIN_WINDOW = 15 * 60                # ...за 15 минут
+LOGIN_IP_FAIL_LIMIT = 25              # запасной потолок на весь IP: без него очистка cookie обнуляла бы лимит
+PAGE_SIZE = 50                        # обращений на одной странице у модератора
 
 # ---------- Хостинг ----------
 TRUST_PROXY = os.environ.get("TRUST_PROXY") == "1"       # 1, если сайт стоит за обратным прокси (иначе у всех будет один IP)
 COOKIE_SECURE = os.environ.get("COOKIE_SECURE") == "1"   # 1 на боевом сайте с https
 APP_TZ = os.environ.get("APP_TZ", "Asia/Almaty")         # в каком часовом поясе показывать время
-SESSION_HOURS = 8                                        # сколько живёт вход модератора
+SESSION_MINUTES = 30                                     # сколько живёт вход модератора (отсчёт от последнего действия)
 
 
 def load_secret_key() -> str:

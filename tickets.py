@@ -97,13 +97,15 @@ def get_by_code(conn, code: str):
 
 # ---------------------------------------------------------------- модератор
 
-def list_tickets(conn, status: str = ""):
+def list_tickets(conn, status: str = "", page: int = 1):
+    """Одна страница обращений (config.PAGE_SIZE штук), свежие сначала. Страницы нумеруются с 1."""
     sql = "SELECT * FROM tickets"
     args = ()
     if status:
         sql += " WHERE status = ?"
         args = (status,)
-    sql += " ORDER BY created_at DESC, id DESC LIMIT 200"
+    sql += " ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
+    args += (config.PAGE_SIZE, (max(page, 1) - 1) * config.PAGE_SIZE)
     return conn.execute(sql, args).fetchall()
 
 
