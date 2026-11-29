@@ -1,44 +1,82 @@
 {% extends "base.html" %}
+{% block main_class %}landing{% endblock %}
 {% block content %}
-<h1>Что у вас случилось?</h1>
-<p class="lead">Регистрация не нужна, имя писать не надо. После отправки вы получите код — по нему можно узнать статус и прочитать ответ.</p>
-
-{% if limited %}
-  <div class="alert alert-error" role="alert">
-    Вы уже отправили 3 обращения за последний час. Следующее можно отправить через {{ limited }} мин. Ваш текст сохранён в форме ниже.
+<section class="hero">
+  <div class="hero-copy">
+    <h1 class="enter">Что у вас случилось?</h1>
+    <p class="lead enter">Расскажите о проблеме или поделитесь идеей для школы. Имя и регистрация не нужны.</p>
   </div>
-{% endif %}
+  <div class="hero-art" aria-hidden="true">
+    <div class="hero-orbit"></div>
+    <div class="hero-symbol">{{ icon('check') }}</div>
+    <div class="hero-mark"><img src="{{ url_for('static', filename='brand-mark.svg') }}" alt="" width="100" height="100"></div>
+    <div class="hero-symbol hero-symbol-secondary">{{ icon('key') }}</div>
+  </div>
+</section>
 
-<form method="post" action="{{ url_for('submit') }}" class="stack" id="submit-form">
-  <input type="hidden" name="csrf" value="{{ csrf() }}">
-
-  <fieldset>
-    <legend>О чём обращение</legend>
-    <div class="chips">
-      {% for key, title in CATEGORIES.items() %}
-        <label class="chip">
-          <input type="radio" name="category" value="{{ key }}" required {% if values.get('category') == key %}checked{% endif %}>
-          <span>{{ title }}</span>
-        </label>
-      {% endfor %}
+<div class="landing-grid">
+  <section class="panel form-panel" aria-labelledby="appeal-title">
+    <div class="section-heading">
+      <div class="tile-icon">{{ icon('pen') }}</div>
+      <h2 id="appeal-title">Новое обращение</h2>
     </div>
-    {% if errors.get('category') %}<p class="field-error">{{ errors.category }}</p>{% endif %}
-  </fieldset>
 
-  <div class="field">
-    <label for="text">Что произошло или что вы предлагаете</label>
-    <textarea id="text" name="text" rows="6" maxlength="{{ TEXT_MAX }}" required
-              data-counter="count" autofocus>{{ values.get('text', '') }}</textarea>
-    <p class="hint"><span id="count">0</span> из {{ TEXT_MAX }}</p>
-    {% if errors.get('text') %}<p class="field-error">{{ errors.text }}</p>{% endif %}
-  </div>
+    {% if limited %}
+      <div class="alert alert-error" role="alert">
+        Вы уже отправили 3 обращения за последний час. Следующее можно отправить через {{ limited }} мин. Ваш текст сохранён в форме ниже.
+      </div>
+    {% endif %}
 
-  <div class="field">
-    <label for="room">Кабинет <span class="opt">(если нужно)</span></label>
-    <input id="room" name="room" type="text" maxlength="20" placeholder="Например, 305" value="{{ values.get('room', '') }}" autocomplete="off">
-    {% if errors.get('room') %}<p class="field-error">{{ errors.room }}</p>{% endif %}
-  </div>
+    <form method="post" action="{{ url_for('submit') }}" class="stack" id="submit-form" data-pending="Отправляем…">
+      <input type="hidden" name="csrf" value="{{ csrf() }}">
 
-  <button class="btn" type="submit">Отправить обращение</button>
-</form>
+      <fieldset {% if errors.get('category') %}aria-describedby="category-error"{% endif %}>
+        <legend>О чём обращение</legend>
+        <div class="chips">
+          {% for key, title in CATEGORIES.items() %}
+            <label class="chip">
+              <input type="radio" name="category" value="{{ key }}" required {% if values.get('category') == key %}checked{% endif %}>
+              <span>{{ icon(key) }}{{ title }}</span>
+            </label>
+          {% endfor %}
+        </div>
+        {% if errors.get('category') %}<p class="field-error" id="category-error" role="alert">{{ errors.category }}</p>{% endif %}
+      </fieldset>
+
+      <div class="field">
+        <label for="text">Что произошло или что вы предлагаете</label>
+        <textarea id="text" name="text" rows="5" maxlength="{{ TEXT_MAX }}" required data-counter="count"
+                  aria-describedby="text-count{% if errors.get('text') %} text-error{% endif %}"
+                  {% if errors.get('text') %}aria-invalid="true"{% endif %}>{{ values.get('text', '') }}</textarea>
+        {% if errors.get('text') %}<p class="field-error" id="text-error" role="alert">{{ errors.text }}</p>{% endif %}
+        <p class="hint count" id="text-count"><span id="count">{{ values.get('text', '')|length }}</span> из {{ TEXT_MAX }}</p>
+      </div>
+
+      <div class="field">
+        <label for="room">Кабинет <span class="opt">(если нужно)</span></label>
+        <input id="room" name="room" type="text" maxlength="20" placeholder="Например, 305" value="{{ values.get('room', '') }}" autocomplete="off"
+               {% if errors.get('room') %}aria-invalid="true" aria-describedby="room-error"{% endif %}>
+        {% if errors.get('room') %}<p class="field-error" id="room-error" role="alert">{{ errors.room }}</p>{% endif %}
+      </div>
+
+      <button class="btn" type="submit"><span data-button-label>Отправить обращение</span>{{ icon('send') }}</button>
+    </form>
+  </section>
+
+  <aside class="landing-aside" aria-label="Помощь с обращениями">
+    <section class="panel guide reveal">
+      <div class="tile-icon">{{ icon('key') }}</div>
+      <h2>Уже есть код?</h2>
+      <p>Введите код из квитанции. Так можно увидеть статус и ответ модератора с любого устройства.</p>
+      <a class="btn btn-secondary" href="{{ url_for('status') }}">Проверить статус{{ icon('arrow') }}</a>
+    </section>
+    <section class="privacy reveal">
+      <div class="tile-icon">{{ icon('shield') }}</div>
+      <div>
+        <h2>Берегите личные данные</h2>
+        <p>В обращении не нужно указывать имя, телефон или контакты. Сохраните полученный код у себя.</p>
+      </div>
+    </section>
+  </aside>
+</div>
 {% endblock %}

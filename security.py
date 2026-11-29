@@ -7,7 +7,8 @@ import hmac
 import secrets
 from functools import wraps
 
-from flask import abort, redirect, session, url_for
+from flask import abort, current_app, redirect, session, url_for
+from itsdangerous import BadData, URLSafeTimedSerializer
 from werkzeug.security import check_password_hash
 
 import config
@@ -27,8 +28,8 @@ class RateLimited(Exception):
 def check(conn, kind: str, key: str, limit: int, window: int) -> None:
     """Бросает RateLimited, если за последние `window` секунд событий вида kind/key уже >= limit.
 
-    Лимит считается по таблице rate_events в базе, а не по cookie или localStorage:
-    поэтому его нельзя обойти, подменив что-то в браузере.
+    События считаются по ключу в таблице rate_events. Для отправки отдельно
+    проверяются ключ браузера и общий лимит по IP.
     """
     rows = conn.execute(
         "SELECT ts FROM rate_events WHERE kind = ? AND key = ? AND ts > ? ORDER BY ts",
@@ -141,3 +142,24 @@ def verify_csrf(sent: str) -> None:
     expected = session.get("csrf")
     if not expected or not hmac.compare_digest(sent.encode(), expected.encode()):
         abort(400)
+
+
+# ---------------------------------------------------------------- квитанция об отправке
+
+def _receipt_signer(browser_token: str):
+    # Токен формы привязывает ссылку к сессии браузера. В URL попадает ID с подписью.
+    return URLSafeTimedSerializer(current_app.secret_key, salt=f"submission-receipt:{browser_token}")
+
+
+def sign_receipt(ticket_id: int) -> str:
+    return _receipt_signer(session["csrf"]).dumps(ticket_id)
+
+
+def receipt_ticket_id(token: str) -> int | None:
+    browser_token = session.get("csrf")
+    if not browser_token:
+        return None
+    try:
+        return _receipt_signer(browser_token).loads(token, max_age=15 * 60)
+    except BadData:
+        return None

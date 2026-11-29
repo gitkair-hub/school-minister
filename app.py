@@ -66,7 +66,7 @@ def protect_posts():
 def add_headers(resp):
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["X-Frame-Options"] = "DENY"
-    resp.headers["Referrer-Policy"] = "same-origin"
+    resp.headers["Referrer-Policy"] = "no-referrer"
     # Скрипты и стили — только свои файлы из /static (inline запрещён): это защита от XSS.
     resp.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'"
     if not request.path.startswith("/static"):
@@ -146,10 +146,10 @@ def submit():
         resp = make_response(render_template("submit.html", values=request.form, errors=errors), 400)
     else:
         try:
-            code = tickets.create_ticket(
+            _, ticket_id = tickets.create_ticket(
                 db.get(), device_hash=security.device_key(token), ip=ip(), **clean
             )
-            resp = redirect(url_for("status", code=code, new=1))
+            resp = redirect(url_for("sent_status", token=security.sign_receipt(ticket_id)))
         except security.RateLimited as e:
             limited = minutes(e.retry_after)
             resp = make_response(
@@ -159,9 +159,32 @@ def submit():
     return resp
 
 
-@app.get("/status")
+@app.get("/status/sent/<token>")
+def sent_status(token):
+    ticket_id = security.receipt_ticket_id(token)
+    ticket = tickets.get_by_id(db.get(), ticket_id) if ticket_id is not None else None
+    if ticket is None:
+        return render_template("status.html", ticket=None, receipt_unavailable=True), 404
+
+    if request.args.get("download") == "1":
+        status_url = url_for("status", _external=True)
+        text = (f"Школьные обращения\nКод обращения: {ticket['code']}\n"
+                f"Проверить статус: {status_url}\n\n"
+                "Введите код на странице проверки. Храните квитанцию у себя.\n")
+        resp = make_response(text)
+        resp.headers["Content-Type"] = "text/plain; charset=utf-8"
+        resp.headers["Content-Disposition"] = 'attachment; filename="school-appeal.txt"'
+        return resp
+
+    return render_template("status.html", ticket=ticket,
+                           receipt_url=url_for("sent_status", token=token, download=1))
+
+
+@app.route("/status", methods=["GET", "POST"])
 def status():
-    raw = request.args.get("code", "").strip()
+    # Ссылки старой версии остаются рабочими. Форма отправляет код в теле POST.
+    values = request.form if request.method == "POST" else request.args
+    raw = values.get("code", "").strip()
     if not raw:
         return render_template("status.html", ticket=None, searched=False)
 
@@ -179,8 +202,7 @@ def status():
     if ticket is None:
         security.record_failure(conn, "lookup_fail", device, ip())  # подбор кодов упирается в лимит
         return render_template("status.html", ticket=None, searched=True, raw=raw), 404
-    return render_template("status.html", ticket=ticket, searched=True,
-                           is_new=request.args.get("new") == "1")
+    return render_template("status.html", ticket=ticket, searched=True)
 
 
 # ---------------------------------------------------------------- модератор
@@ -217,21 +239,25 @@ def moderator_logout():
     return redirect(url_for("moderator_login"))
 
 
-def render_moderator(status_filter: str, page: int = 1, error=None, draft=None, code=200):
+def render_moderator(status_filter: str, page: int = 1, error=None, draft=None, code=200,
+                     *, conflict_ticket=None):
     conn = db.get()
     all_counts = tickets.counts(conn)
     total = all_counts[status_filter] if status_filter else all_counts["all"]
     pages = max(1, math.ceil(total / config.PAGE_SIZE))
     page = min(max(page, 1), pages)  # страницу «99» превращаем в последнюю
+    # После конфликта обращение могло сменить статус и исчезнуть из текущего фильтра.
+    rows = [conflict_ticket] if conflict_ticket is not None else tickets.list_tickets(conn, status_filter, page)
     return render_template(
         "moderator.html",
-        rows=tickets.list_tickets(conn, status_filter, page),
+        rows=rows,
         counts=all_counts,
         current=status_filter,
         page=page,
         pages=pages,
         error=error,
         draft=draft or {},  # то, что модератор успел ввести, — чтобы не потерять при ошибке
+        conflict_ticket=conflict_ticket,
     ), code
 
 
@@ -263,9 +289,13 @@ def moderator_update(ticket_id):
     except tickets.NotFound:
         abort(404)
     except tickets.Conflict:
+        current_ticket = tickets.get_by_id(db.get(), ticket_id)
+        if current_ticket is None:
+            abort(404)
         return render_moderator(back, back_page, draft={ticket_id: f}, code=409, error=(
             ticket_id, "Пока вы писали, это обращение уже изменил другой модератор. "
-                       "Ниже — свежая версия, ваш текст сохранён в форме. Проверьте и отправьте ещё раз."))
+                       "Ниже показаны актуальные данные, а в форме остался ваш черновик. "
+                       "Проверьте изменения перед повторным сохранением."), conflict_ticket=current_ticket)
     except tickets.Invalid as e:
         return render_moderator(back, back_page, draft={ticket_id: f}, code=422, error=(ticket_id, str(e)))
 

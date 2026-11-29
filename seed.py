@@ -1,7 +1,7 @@
 """Заполняет базу 10 тестовыми обращениями с разными статусами.
 
 Запуск:  python seed.py
-Работает только если таблица обращений пуста — повторный запуск ничего не дублирует.
+Добавляет только отсутствующие тестовые коды, сохраняя уже существующие записи.
 Коды у тестовых обращений фиксированные (TEST-XXXX), чтобы их можно было ввести на странице статуса.
 """
 import config
@@ -37,19 +37,20 @@ SAMPLES = [
 
 def seed(conn) -> int:
     """Возвращает, сколько обращений добавлено."""
-    if conn.execute("SELECT COUNT(*) FROM tickets").fetchone()[0] > 0:
-        return 0
     now = db.now()
+    added = 0
     with db.tx(conn):
         for code, category, room, text, status, reply, reason, days_ago, version in SAMPLES:
             created = now - days_ago * DAY - 3600
             updated = created if status == "new" else created + 1800
-            conn.execute(
+            result = conn.execute(
                 "INSERT INTO tickets (code, category, room, text, status, reply, reject_reason, "
-                "version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT (code) DO NOTHING",
                 (code, category, room, text, status, reply, reason, version, created, updated),
             )
-    return len(SAMPLES)
+            added += result.rowcount
+    return added
 
 
 if __name__ == "__main__":
@@ -58,7 +59,7 @@ if __name__ == "__main__":
     added = seed(connection)
     if added:
         print(f"Добавлено тестовых обращений: {added}")
-        print("Коды для проверки:", ", ".join(s[0] for s in SAMPLES))
     else:
-        print("В базе уже есть обращения — ничего не добавлено.")
+        print("Все тестовые коды уже есть — ничего не добавлено.")
+    print("Коды для проверки:", ", ".join(s[0] for s in SAMPLES))
     print("База:", db.describe())

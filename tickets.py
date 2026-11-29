@@ -65,8 +65,8 @@ def clean_form(form):
     return {"category": category, "room": room or None, "text": text}, errors
 
 
-def create_ticket(conn, *, device_hash: str, ip: str, category: str, room, text: str) -> str:
-    """Проверяет лимиты и создаёт обращение. Возвращает код. Бросает security.RateLimited."""
+def create_ticket(conn, *, device_hash: str, ip: str, category: str, room, text: str) -> tuple[str, int]:
+    """Проверяет лимиты и создаёт обращение. Возвращает код и ID записи."""
     with db.tx(conn):  # проверка лимита и запись — одна неделимая операция
         security.check(conn, "submit_device", device_hash, config.DEVICE_LIMIT, config.SUBMIT_WINDOW)
         security.check(conn, "submit_ip", ip, config.IP_LIMIT, config.SUBMIT_WINDOW)
@@ -74,21 +74,20 @@ def create_ticket(conn, *, device_hash: str, ip: str, category: str, room, text:
         ts = db.now()
         for _ in range(5):
             code = new_code()
-            # ON CONFLICT DO NOTHING: если такой код уже есть (шанс ничтожен), строка не вставится
-            # и rowcount будет 0 — тогда генерируем новый. Работает одинаково в SQLite и PostgreSQL.
-            cur = conn.execute(
+            # При совпадении кодов RETURNING не отдаст строку, и мы сгенерируем новый код.
+            row = conn.execute(
                 "INSERT INTO tickets (code, category, room, text, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (code) DO NOTHING",
+                "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (code) DO NOTHING RETURNING id",
                 (code, category, room, text, ts, ts),
-            )
-            if cur.rowcount == 1:
+            ).fetchone()
+            if row is not None:
                 break
         else:
             raise RuntimeError("не удалось подобрать уникальный код")
 
         security.record(conn, "submit_device", device_hash)
         security.record(conn, "submit_ip", ip)
-    return code
+    return code, row[0]
 
 
 def get_by_code(conn, code: str):
@@ -96,6 +95,10 @@ def get_by_code(conn, code: str):
 
 
 # ---------------------------------------------------------------- модератор
+
+def get_by_id(conn, ticket_id: int):
+    return conn.execute("SELECT * FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
+
 
 def list_tickets(conn, status: str = "", page: int = 1):
     """Одна страница обращений (config.PAGE_SIZE штук), свежие сначала. Страницы нумеруются с 1."""
@@ -130,7 +133,7 @@ def update_ticket(conn, ticket_id: int, version: int, new_status: str, reply: st
         raise Invalid(f"Причина слишком длинная (максимум {config.REASON_MAX} символов).")
 
     with db.tx(conn):
-        row = conn.execute("SELECT * FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
+        row = get_by_id(conn, ticket_id)
         if row is None:
             raise NotFound
         if row["version"] != version:

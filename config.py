@@ -35,9 +35,8 @@ STATUSES = {
     "rejected": "Отклонено",
 }
 # Разрешённые переходы статусов. Из «решено» и «отклонено» выхода нет.
-# Отклонить можно сразу из «новое» (спам, дубликат), не беря в работу.
 NEXT_STATUSES = {
-    "new": ["in_progress", "rejected"],
+    "new": ["in_progress"],
     "in_progress": ["resolved", "rejected"],
     "resolved": [],
     "rejected": [],
