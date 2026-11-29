@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Что у вас случилось?</h1>
+<p class="lead">Регистрация не нужна, имя писать не надо. После отправки вы получите код — по нему можно узнать статус и прочитать ответ.</p>
+
+{% if limited %}
+  <div class="alert alert-error" role="alert">
+    Вы уже отправили 3 обращения за последний час. Следующее можно отправить через {{ limited }} мин. Ваш текст сохранён в форме ниже.
+  </div>
+{% endif %}
+
+<form method="post" action="{{ url_for('submit') }}" class="stack" id="submit-form">
+  <input type="hidden" name="csrf" value="{{ csrf() }}">
+
+  <fieldset>
+    <legend>О чём обращение</legend>
+    <div class="chips">
+      {% for key, title in CATEGORIES.items() %}
+        <label class="chip">
+          <input type="radio" name="category" value="{{ key }}" required {% if values.get('category') == key %}checked{% endif %}>
+          <span>{{ title }}</span>
+        </label>
+      {% endfor %}
+    </div>
+    {% if errors.get('category') %}<p class="field-error">{{ errors.category }}</p>{% endif %}
+  </fieldset>
+
+  <div class="field">
+    <label for="text">Что произошло или что вы предлагаете</label>
+    <textarea id="text" name="text" rows="6" maxlength="{{ TEXT_MAX }}" required
+              data-counter="count" autofocus>{{ values.get('text', '') }}</textarea>
+    <p class="hint"><span id="count">0</span> из {{ TEXT_MAX }}</p>
+    {% if errors.get('text') %}<p class="field-error">{{ errors.text }}</p>{% endif %}
+  </div>
+
+  <div class="field">
+    <label for="room">Кабинет <span class="opt">(если нужно)</span></label>
+    <input id="room" name="room" type="text" maxlength="20" placeholder="Например, 305" value="{{ values.get('room', '') }}" autocomplete="off">
+    {% if errors.get('room') %}<p class="field-error">{{ errors.room }}</p>{% endif %}
+  </div>
+
+  <button class="btn" type="submit">Отправить обращение</button>
+</form>
+{% endblock %}

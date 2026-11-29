@@ -1,0 +1,235 @@
+"""Маршруты сайта (какая страница по какому адресу). Правила сервиса — в tickets.py, защита — в security.py."""
+import math
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+from flask import (Flask, abort, flash, make_response, redirect, render_template,
+                   request, session, url_for)
+from werkzeug.middleware.proxy_fix import ProxyFix
+
+import config
+import db
+import security
+import tickets
+
+DEVICE_COOKIE = "did"
+
+app = Flask(__name__)
+app.secret_key = config.load_secret_key()
+app.permanent_session_lifetime = timedelta(hours=config.SESSION_HOURS)
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=config.COOKIE_SECURE,
+)
+if config.TRUST_PROXY:
+    # Сайт за прокси: настоящий IP клиента берём из заголовка X-Forwarded-For, который добавил наш прокси.
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1)
+
+if not db.USE_PG:
+    db.init_db()  # в Supabase таблицы создаются один раз (python db.py), а у роли сайта нет прав на DDL
+app.teardown_appcontext(db.close)
+
+try:
+    _TZ = ZoneInfo(config.APP_TZ)
+except Exception:  # нет базы часовых поясов — показываем UTC
+    _TZ = timezone.utc
+
+
+# ---------------------------------------------------------------- общее для всех страниц
+
+@app.template_filter("dt")
+def format_dt(ts: int) -> str:
+    return datetime.fromtimestamp(ts, _TZ).strftime("%d.%m.%Y %H:%M")
+
+
+@app.context_processor
+def inject_globals():
+    return {
+        "csrf": security.csrf_token,
+        "CATEGORIES": config.CATEGORIES,
+        "STATUSES": config.STATUSES,
+        "NEXT_STATUSES": config.NEXT_STATUSES,
+        "STATUS_HINTS": config.STATUS_HINTS,
+        "TEXT_MAX": config.TEXT_MAX,
+        "is_mod": bool(session.get("mod")),
+    }
+
+
+@app.before_request
+def protect_posts():
+    if request.method == "POST":
+        security.verify_csrf(request.form.get("csrf", ""))
+
+
+@app.after_request
+def add_headers(resp):
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["X-Frame-Options"] = "DENY"
+    resp.headers["Referrer-Policy"] = "same-origin"
+    # Скрипты и стили — только свои файлы из /static (inline запрещён): это защита от XSS.
+    resp.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'"
+    if not request.path.startswith("/static"):
+        resp.headers["Cache-Control"] = "no-store"  # страницы с кодами и ответами не кэшируем
+    return resp
+
+
+def ip() -> str:
+    return request.remote_addr or "unknown"
+
+
+def minutes(seconds: int) -> int:
+    return max(1, math.ceil(seconds / 60))
+
+
+def error_page(code: int, title: str, text: str):
+    return render_template("error.html", title=title, text=text), code
+
+
+@app.errorhandler(400)
+def bad_request(_e):
+    return error_page(400, "Не получилось отправить", "Страница устарела. Обновите её и попробуйте ещё раз.")
+
+
+@app.errorhandler(404)
+def not_found(_e):
+    return error_page(404, "Страница не найдена", "Проверьте адрес или вернитесь на главную.")
+
+
+# ---------------------------------------------------------------- ученик
+
+@app.get("/")
+def index():
+    return render_template("submit.html", values={}, errors={})
+
+
+@app.post("/")
+def submit():
+    clean, errors = tickets.clean_form(request.form)
+    token = request.cookies.get(DEVICE_COOKIE) or security.new_device_token()
+    limited = None
+
+    if errors:
+        resp = make_response(render_template("submit.html", values=request.form, errors=errors), 400)
+    else:
+        try:
+            code = tickets.create_ticket(
+                db.get(), device_hash=security.device_key(token), ip=ip(), **clean
+            )
+            resp = redirect(url_for("status", code=code, new=1))
+        except security.RateLimited as e:
+            limited = minutes(e.retry_after)
+            resp = make_response(
+                render_template("submit.html", values=request.form, errors={}, limited=limited), 429
+            )
+
+    # Устройство «запоминается» случайным токеном в cookie на год.
+    resp.set_cookie(DEVICE_COOKIE, token, max_age=365 * 24 * 3600, httponly=True,
+                    samesite="Lax", secure=config.COOKIE_SECURE)
+    return resp
+
+
+@app.get("/status")
+def status():
+    raw = request.args.get("code", "").strip()
+    if not raw:
+        return render_template("status.html", ticket=None, searched=False)
+
+    conn = db.get()
+    try:
+        security.check(conn, "lookup_fail", ip(), config.LOOKUP_FAIL_LIMIT, config.LOOKUP_WINDOW)
+    except security.RateLimited as e:
+        return error_page(429, "Слишком много неверных кодов",
+                          f"Попробуйте снова через {minutes(e.retry_after)} мин.")
+
+    code = tickets.normalize_code(raw)
+    ticket = tickets.get_by_code(conn, code) if code else None
+    if ticket is None:
+        security.record(conn, "lookup_fail", ip())  # подбор кодов упирается в лимит
+        return render_template("status.html", ticket=None, searched=True, raw=raw), 404
+    return render_template("status.html", ticket=ticket, searched=True,
+                           is_new=request.args.get("new") == "1")
+
+
+# ---------------------------------------------------------------- модератор
+
+@app.route("/moderator/login", methods=["GET", "POST"])
+def moderator_login():
+    configured = security.password_configured()
+    if request.method == "GET":
+        return render_template("login.html", error=None, configured=configured)
+
+    conn = db.get()
+    try:
+        security.check(conn, "login_fail", ip(), config.LOGIN_FAIL_LIMIT, config.LOGIN_WINDOW)
+    except security.RateLimited as e:
+        return render_template("login.html", configured=configured,
+                               error=f"Слишком много попыток. Подождите {minutes(e.retry_after)} мин."), 429
+
+    if security.check_moderator_password(request.form.get("password", "")):
+        session.clear()  # новая сессия после входа
+        session.permanent = True
+        session["mod"] = True
+        return redirect(url_for("moderator"))
+
+    security.record(conn, "login_fail", ip())
+    return render_template("login.html", error="Неверный пароль.", configured=configured), 401
+
+
+@app.post("/moderator/logout")
+def moderator_logout():
+    session.clear()
+    return redirect(url_for("moderator_login"))
+
+
+def render_moderator(status_filter: str, error=None, draft=None, code=200):
+    conn = db.get()
+    return render_template(
+        "moderator.html",
+        rows=tickets.list_tickets(conn, status_filter),
+        counts=tickets.counts(conn),
+        current=status_filter,
+        error=error,
+        draft=draft or {},  # то, что модератор успел ввести, — чтобы не потерять при ошибке
+    ), code
+
+
+@app.get("/moderator")
+@security.mod_required
+def moderator():
+    status_filter = request.args.get("status", "")
+    if status_filter not in config.STATUSES:
+        status_filter = ""
+    return render_moderator(status_filter)
+
+
+@app.post("/moderator/tickets/<int:ticket_id>")
+@security.mod_required
+def moderator_update(ticket_id):
+    f = request.form
+    back = f.get("back_status", "")
+    if back not in config.STATUSES:
+        back = ""
+    try:
+        version = int(f.get("version", ""))
+    except ValueError:
+        abort(400)
+
+    try:
+        tickets.update_ticket(db.get(), ticket_id, version, f.get("status", "").strip(),
+                              f.get("reply", "").strip(), f.get("reject_reason", "").strip())
+    except tickets.NotFound:
+        abort(404)
+    except tickets.Conflict:
+        return render_moderator(back, draft={ticket_id: f}, code=409, error=(
+            ticket_id, "Пока вы писали, это обращение уже изменил другой модератор. "
+                       "Ниже — свежая версия, ваш текст сохранён в форме. Проверьте и отправьте ещё раз."))
+    except tickets.Invalid as e:
+        return render_moderator(back, draft={ticket_id: f}, code=422, error=(ticket_id, str(e)))
+
+    flash("Сохранено.")
+    return redirect(url_for("moderator", status=back or None) + f"#t{ticket_id}")
+
+
+if __name__ == "__main__":
+    app.run(port=5000)

@@ -1,0 +1,14 @@
+# Секреты и данные — никогда не попадают в репозиторий
+instance/
+.env
+*.db
+*.db-wal
+*.db-shm
+*.hash
+secret.key
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/

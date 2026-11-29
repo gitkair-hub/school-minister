@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Обращения — модератор{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<h1>Обращения</h1>
+
+{% for message in get_flashed_messages() %}
+  <div class="alert alert-ok" role="status">{{ message }}</div>
+{% endfor %}
+
+<nav class="tabs" aria-label="Фильтр по статусу">
+  <a href="{{ url_for('moderator') }}" {% if not current %}aria-current="page"{% endif %}>Все <span>{{ counts['all'] }}</span></a>
+  {% for key, title in STATUSES.items() %}
+    <a href="{{ url_for('moderator', status=key) }}" {% if current == key %}aria-current="page"{% endif %}>{{ title }} <span>{{ counts[key] }}</span></a>
+  {% endfor %}
+</nav>
+
+{% if not rows %}
+  <p class="muted empty">В этом разделе обращений пока нет.</p>
+{% endif %}
+
+<div class="tickets">
+  {% for t in rows %}
+    {% set d = draft.get(t.id) %}
+    {% set has_error = error and error[0] == t.id %}
+    <article class="ticket" id="t{{ t.id }}">
+      <header class="ticket-head">
+        <span class="ticket-code">{{ t.code }}</span>
+        <span class="badge badge-{{ t.status }}">{{ STATUSES[t.status] }}</span>
+        <span class="muted">{{ CATEGORIES[t.category] }}{% if t.room %} · каб. {{ t.room }}{% endif %} · {{ t.created_at|dt }}</span>
+      </header>
+
+      <p class="prewrap">{{ t.text }}</p>
+
+      {% if t.status == 'rejected' %}
+        <p class="prewrap note-inline"><strong>Причина отклонения:</strong> {{ t.reject_reason }}</p>
+      {% endif %}
+      {% if t.reply %}
+        <p class="prewrap note-inline"><strong>Ваш ответ:</strong> {{ t.reply }}</p>
+      {% endif %}
+
+      <details {% if has_error %}open{% endif %}>
+        <summary>Ответить или сменить статус</summary>
+        <form method="post" action="{{ url_for('moderator_update', ticket_id=t.id) }}" class="stack mod-form">
+          <input type="hidden" name="csrf" value="{{ csrf() }}">
+          <input type="hidden" name="version" value="{{ t.version }}">
+          <input type="hidden" name="back_status" value="{{ current }}">
+
+          {% if has_error %}<div class="alert alert-error" role="alert">{{ error[1] }}</div>{% endif %}
+
+          {% if NEXT_STATUSES[t.status] %}
+            <div class="field">
+              <label for="status-{{ t.id }}">Новый статус</label>
+              <select id="status-{{ t.id }}" name="status" data-reason-for="reason-{{ t.id }}">
+                <option value="">Не менять (сейчас «{{ STATUSES[t.status] }}»)</option>
+                {% for s in NEXT_STATUSES[t.status] %}
+                  <option value="{{ s }}" {% if d and d.get('status') == s %}selected{% endif %}>{{ STATUSES[s] }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          {% else %}
+            <p class="muted">Статус «{{ STATUSES[t.status] }}» окончательный. Ответ можно поправить.</p>
+          {% endif %}
+
+          {% if 'rejected' in NEXT_STATUSES[t.status] %}
+            <div class="field">
+              <label for="reason-{{ t.id }}">Причина отклонения <span class="opt">(обязательна, если отклоняете)</span></label>
+              <input id="reason-{{ t.id }}" name="reject_reason" type="text" maxlength="500" value="{{ d.get('reject_reason', '') if d else '' }}">
+            </div>
+          {% endif %}
+
+          <div class="field">
+            <label for="reply-{{ t.id }}">Ответ ученику</label>
+            <textarea id="reply-{{ t.id }}" name="reply" rows="4" maxlength="2000">{{ d.get('reply', '') if d else (t.reply or '') }}</textarea>
+          </div>
+
+          <button class="btn" type="submit">Сохранить</button>
+        </form>
+      </details>
+    </article>
+  {% endfor %}
+</div>
+
+{% if rows|length >= 200 %}<p class="muted">Показаны последние 200 обращений.</p>{% endif %}
+{% endblock %}

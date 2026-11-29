@@ -1,0 +1,379 @@
+"""Автотесты сервиса. Запуск из корня проекта:  python -m unittest discover -s tests -v
+
+Тесты работают с отдельной временной базой и не трогают настоящие данные.
+"""
+import os
+import sys
+import tempfile
+import threading
+import unittest
+
+# --- окружение должно быть настроено ДО импорта приложения ---
+_TMP = tempfile.mkdtemp()
+os.environ["INSTANCE_DIR"] = _TMP
+os.environ["DB_PATH"] = os.path.join(_TMP, "test.db")
+# Тесты удаляют все обращения в своей базе, поэтому никогда не берут боевой DATABASE_URL (из окружения или .env):
+# по умолчанию — временный SQLite. Чтобы прогнать тесты на PostgreSQL, задайте TEST_DATABASE_URL совсем отдельной базы.
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "")
+PASSWORD = "correct-horse-1"
+from werkzeug.security import generate_password_hash  # noqa: E402
+
+os.environ["MODERATOR_PASSWORD_HASH"] = generate_password_hash(PASSWORD, method="pbkdf2:sha256:1000")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import app as app_module  # noqa: E402
+import config  # noqa: E402
+import db  # noqa: E402
+import seed  # noqa: E402
+import security  # noqa: E402
+import tickets  # noqa: E402
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        conn = db.connect()
+        conn.execute("DELETE FROM tickets")
+        conn.execute("DELETE FROM rate_events")
+        conn.close()
+        config.IP_LIMIT = 30
+        self.client = self.new_client()
+
+    def new_client(self, ip="10.0.0.1"):
+        """Новый «браузер» со своими cookie и своим IP."""
+        c = app_module.app.test_client()
+        c.environ_base["REMOTE_ADDR"] = ip
+        with c.session_transaction() as s:
+            s["csrf"] = "tok"
+        return c
+
+    def post(self, client, url, **data):
+        data.setdefault("csrf", "tok")
+        return client.post(url, data=data)
+
+    def login(self, client):
+        r = self.post(client, "/moderator/login", password=PASSWORD)
+        self.assertEqual(r.status_code, 302)
+        with client.session_transaction() as s:  # после входа сессия новая — вернём тестовый токен
+            s["csrf"] = "tok"
+
+    def make_ticket(self, n=0, **kw):
+        conn = db.connect()
+        try:
+            return tickets.create_ticket(conn, device_hash=f"dev{n}", ip="9.9.9.9",
+                                         category=kw.get("category", "tech"), room=kw.get("room"),
+                                         text=kw.get("text", "Не работает проектор"))
+        finally:
+            conn.close()
+
+    def ticket(self, code):
+        conn = db.connect()
+        try:
+            return conn.execute("SELECT * FROM tickets WHERE code = ?", (code,)).fetchone()
+        finally:
+            conn.close()
+
+    def count(self):
+        conn = db.connect()
+        try:
+            return conn.execute("SELECT COUNT(*) FROM tickets").fetchone()[0]
+        finally:
+            conn.close()
+
+    def send(self, client, n=1, **over):
+        data = {"category": "tech", "text": "Сломан стул", "room": "12"}
+        data.update(over)
+        return [self.post(client, "/", **data) for _ in range(n)][-1]
+
+
+class CodeTests(unittest.TestCase):
+    def test_format_and_alphabet(self):
+        for _ in range(500):
+            code = tickets.new_code()
+            self.assertRegex(code, r"^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$")
+            self.assertTrue(all(ch not in code for ch in "01OIL"))
+
+    def test_normalize(self):
+        self.assertEqual(tickets.normalize_code("abek mhpc"), "ABEK-MHPC")
+        self.assertEqual(tickets.normalize_code("АВЕК-МНРС"), "ABEK-MHPC")  # русские буквы-двойники
+        self.assertIsNone(tickets.normalize_code("ABEK-MHP"))   # короткий
+        self.assertIsNone(tickets.normalize_code("ABEK-MHP0"))  # запрещённый символ
+        self.assertIsNone(tickets.normalize_code("'; DROP TABLE tickets;--"))
+
+
+class SubmitTests(Base):
+    def test_submit_creates_ticket_and_shows_code(self):
+        r = self.send(self.client)
+        self.assertEqual(r.status_code, 302)
+        self.assertIn("/status?code=", r.headers["Location"])
+        page = self.client.get(r.headers["Location"])
+        self.assertEqual(page.status_code, 200)
+        html = page.get_data(as_text=True)
+        self.assertIn("Обращение отправлено", html)
+        self.assertEqual(self.count(), 1)
+        row = db.connect().execute("SELECT * FROM tickets").fetchone()
+        self.assertEqual((row["status"], row["room"], row["version"]), ("new", "12", 1))
+        self.assertIn(row["code"], html)
+
+    def test_validation(self):
+        self.assertEqual(self.send(self.client, text="").status_code, 400)
+        self.assertEqual(self.send(self.client, text="   ").status_code, 400)
+        self.assertEqual(self.send(self.client, text="a" * 1001).status_code, 400)
+        self.assertEqual(self.send(self.client, category="hacker").status_code, 400)
+        self.assertEqual(self.send(self.client, room="1" * 21).status_code, 400)
+        self.assertEqual(self.count(), 0)
+
+    def test_text_exactly_1000_ok_and_crlf_counted_once(self):
+        self.assertEqual(self.send(self.client, text="a" * 1000).status_code, 302)
+        # в браузере перенос строки = 1 символ, на сервер приходит \r\n — это не должно «съедать» лимит
+        self.assertEqual(self.send(self.client, text="x\r\n" * 400).status_code, 302)
+
+    def test_room_is_optional(self):
+        r = self.post(self.client, "/", category="idea", text="Идея")
+        self.assertEqual(r.status_code, 302)
+
+    def test_xss_is_escaped(self):
+        r = self.send(self.client, text="<script>alert(1)</script>")
+        html = self.client.get(r.headers["Location"]).get_data(as_text=True)
+        self.assertNotIn("<script>alert(1)</script>", html)
+        self.assertIn("&lt;script&gt;", html)
+
+
+class RateLimitTests(Base):
+    def test_fourth_submission_per_device_is_blocked(self):
+        for _ in range(3):
+            self.assertEqual(self.send(self.client).status_code, 302)
+        r = self.send(self.client, text="Четвёртое обращение")
+        self.assertEqual(r.status_code, 429)
+        self.assertIn("Четвёртое обращение", r.get_data(as_text=True))  # текст не потерян
+        self.assertEqual(self.count(), 3)
+
+    def test_limit_expires_after_an_hour(self):
+        for _ in range(3):
+            self.send(self.client)
+        self.assertEqual(self.send(self.client).status_code, 429)
+        real = db.now
+        db.now = lambda: real() + 3601
+        try:
+            self.assertEqual(self.send(self.client).status_code, 302)
+        finally:
+            db.now = real
+
+    def test_other_device_is_not_affected(self):
+        for _ in range(3):
+            self.send(self.client)
+        other = self.new_client(ip="10.0.0.2")
+        self.assertEqual(self.send(other).status_code, 302)
+
+    def test_ip_backstop_stops_cookie_clearing(self):
+        config.IP_LIMIT = 4
+        for _ in range(3):
+            self.send(self.client)
+        fresh = self.new_client()                      # «очистили cookie» — но IP тот же
+        self.assertEqual(self.send(fresh).status_code, 302)
+        self.assertEqual(self.send(fresh).status_code, 429)
+
+    def test_limit_survives_forged_device_cookie(self):
+        for _ in range(3):
+            self.send(self.client)
+        c = self.new_client()
+        c.set_cookie(app_module.DEVICE_COOKIE, "something-else")
+        # другое значение cookie = другое устройство; сервер ничему не верит на слово, но лимит по IP общий
+        config.IP_LIMIT = 3
+        self.assertEqual(self.send(c).status_code, 429)
+
+    def test_concurrent_requests_cannot_slip_through(self):
+        results = []
+
+        def worker():
+            conn = db.connect()
+            try:
+                tickets.create_ticket(conn, device_hash="same-device", ip="8.8.8.8",
+                                      category="tech", room=None, text="гонка")
+                results.append("ok")
+            except security.RateLimited:
+                results.append("limited")
+            finally:
+                conn.close()
+
+        threads = [threading.Thread(target=worker) for _ in range(12)]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+        self.assertEqual(results.count("ok"), 3)
+        self.assertEqual(results.count("limited"), 9)
+        self.assertEqual(self.count(), 3)
+
+
+class StatusTests(Base):
+    def test_lookup_is_forgiving_about_format(self):
+        conn = db.connect()
+        conn.execute("INSERT INTO tickets (code, category, text, created_at, updated_at) "
+                     "VALUES ('ABEK-MHPC', 'tech', 'текст', 1, 1)")
+        conn.close()
+        for raw in ("ABEK-MHPC", "abek mhpc", "АВЕК-МНРС", "  abekmhpc "):
+            r = self.client.get("/status", query_string={"code": raw})
+            self.assertEqual(r.status_code, 200, raw)
+            self.assertIn("ABEK-MHPC", r.get_data(as_text=True))
+
+    def test_unknown_code(self):
+        r = self.client.get("/status", query_string={"code": "ZZZZ-ZZZZ"})
+        self.assertEqual(r.status_code, 404)
+        self.assertIn("не найдено", r.get_data(as_text=True))
+
+    def test_guessing_codes_is_rate_limited(self):
+        for i in range(config.LOOKUP_FAIL_LIMIT):
+            self.assertEqual(self.client.get("/status", query_string={"code": f"ZZZZ-ZZ{i}2"}).status_code, 404)
+        self.assertEqual(self.client.get("/status", query_string={"code": "ZZZZ-ZZZ2"}).status_code, 429)
+
+    def test_empty_status_page(self):
+        self.assertEqual(self.client.get("/status").status_code, 200)
+
+
+class ModeratorTests(Base):
+    def test_requires_login(self):
+        self.assertEqual(self.client.get("/moderator").status_code, 302)
+        code = self.make_ticket()
+        tid = self.ticket(code)["id"]
+        r = self.post(self.client, f"/moderator/tickets/{tid}", version="1", status="in_progress")
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(self.ticket(code)["status"], "new")
+
+    def test_wrong_and_right_password(self):
+        self.assertEqual(self.post(self.client, "/moderator/login", password="nope").status_code, 401)
+        self.assertEqual(self.client.get("/moderator").status_code, 302)
+        self.login(self.client)
+        self.assertEqual(self.client.get("/moderator").status_code, 200)
+
+    def test_login_is_throttled(self):
+        for _ in range(config.LOGIN_FAIL_LIMIT):
+            self.assertEqual(self.post(self.client, "/moderator/login", password="nope").status_code, 401)
+        r = self.post(self.client, "/moderator/login", password=PASSWORD)  # даже верный пароль уже не примут
+        self.assertEqual(r.status_code, 429)
+
+    def test_login_disabled_without_configured_password(self):
+        old = os.environ.pop("MODERATOR_PASSWORD_HASH")
+        try:
+            self.assertEqual(self.post(self.client, "/moderator/login", password="").status_code, 401)
+            self.assertEqual(self.post(self.client, "/moderator/login", password=PASSWORD).status_code, 401)
+        finally:
+            os.environ["MODERATOR_PASSWORD_HASH"] = old
+
+    def test_filter_by_status(self):
+        seed.seed(db.connect())
+        self.login(self.client)
+        expected = {"new": 3, "in_progress": 3, "resolved": 2, "rejected": 2}
+        for status, n in expected.items():
+            html = self.client.get("/moderator", query_string={"status": status}).get_data(as_text=True)
+            self.assertEqual(html.count('class="ticket"'), n, status)
+        html = self.client.get("/moderator").get_data(as_text=True)
+        self.assertEqual(html.count('class="ticket"'), 10)
+
+    def test_status_flow_and_reject_reason(self):
+        code = self.make_ticket()
+        tid = self.ticket(code)["id"]
+        self.login(self.client)
+        url = f"/moderator/tickets/{tid}"
+
+        # «новое» нельзя сразу перевести в «решено»
+        self.assertEqual(self.post(self.client, url, version="1", status="resolved").status_code, 422)
+        self.assertEqual(self.ticket(code)["status"], "new")
+
+        self.assertEqual(self.post(self.client, url, version="1", status="in_progress", reply="Принято").status_code, 302)
+        row = self.ticket(code)
+        self.assertEqual((row["status"], row["reply"], row["version"]), ("in_progress", "Принято", 2))
+
+        # отклонение без причины — нельзя, и ничего не меняется
+        r = self.post(self.client, url, version="2", status="rejected", reply="Не получится")
+        self.assertEqual(r.status_code, 422)
+        self.assertIn("нужно указать причину", r.get_data(as_text=True))
+        self.assertIn("Не получится", r.get_data(as_text=True))  # введённый текст не потерян
+        self.assertEqual(self.ticket(code)["status"], "in_progress")
+
+        # с причиной — можно; ученик её видит
+        r = self.post(self.client, url, version="2", status="rejected", reject_reason="Дубликат", reply="См. другое")
+        self.assertEqual(r.status_code, 302)
+        public = self.new_client(ip="10.0.0.9").get("/status", query_string={"code": code}).get_data(as_text=True)
+        self.assertIn("Отклонено", public)
+        self.assertIn("Дубликат", public)
+        self.assertIn("См. другое", public)
+
+    def test_final_status_is_final_but_reply_editable(self):
+        code = self.make_ticket()
+        tid = self.ticket(code)["id"]
+        self.login(self.client)
+        url = f"/moderator/tickets/{tid}"
+        self.post(self.client, url, version="1", status="in_progress")
+        self.post(self.client, url, version="2", status="resolved", reply="Готово")
+        self.assertEqual(self.post(self.client, url, version="3", status="in_progress").status_code, 422)
+        self.assertEqual(self.post(self.client, url, version="3", reply="Готово, спасибо!").status_code, 302)
+        self.assertEqual(self.ticket(code)["reply"], "Готово, спасибо!")
+        self.assertEqual(self.ticket(code)["status"], "resolved")
+
+    def test_two_moderators_conflict(self):
+        code = self.make_ticket()
+        tid = self.ticket(code)["id"]
+        a, b = self.new_client(ip="10.0.0.3"), self.new_client(ip="10.0.0.4")
+        self.login(a)
+        self.login(b)
+        url = f"/moderator/tickets/{tid}"
+        # оба открыли обращение, когда version = 1
+        self.assertEqual(self.post(a, url, version="1", status="in_progress", reply="Беру").status_code, 302)
+        r = self.post(b, url, version="1", status="in_progress", reply="Reply from B")
+        self.assertEqual(r.status_code, 409)
+        self.assertIn("Reply from B", r.get_data(as_text=True))   # работа второго не пропала
+        row = self.ticket(code)
+        self.assertEqual((row["reply"], row["version"]), ("Беру", 2))  # а чужая запись не затёрта
+
+    def test_csrf_is_required(self):
+        self.login(self.client)
+        r = self.client.post("/moderator/logout", data={})
+        self.assertEqual(r.status_code, 400)
+        r = self.client.post("/moderator/logout", data={"csrf": "wrong"})
+        self.assertEqual(r.status_code, 400)
+        r = self.client.post("/", data={"category": "tech", "text": "x"})
+        self.assertEqual(r.status_code, 400)
+
+
+class DatabaseTests(Base):
+    def test_db_refuses_rejection_without_reason(self):
+        code = self.make_ticket()
+        conn = db.connect()
+        with self.assertRaises(db.IntegrityError):
+            conn.execute("UPDATE tickets SET status = 'rejected' WHERE code = ?", (code,))
+        with self.assertRaises(db.IntegrityError):
+            conn.execute("UPDATE tickets SET status = 'hacked' WHERE code = ?", (code,))
+        with self.assertRaises(db.IntegrityError):
+            conn.execute("UPDATE tickets SET text = ? WHERE code = ?", ("a" * 1001, code))
+        conn.close()
+
+
+class SeedTests(Base):
+    def test_ten_samples_with_all_statuses_and_idempotent(self):
+        conn = db.connect()
+        self.assertEqual(seed.seed(conn), 10)
+        self.assertEqual(seed.seed(conn), 0)
+        statuses = {r[0] for r in conn.execute("SELECT status FROM tickets")}
+        self.assertEqual(statuses, set(config.STATUSES))
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM tickets").fetchone()[0], 10)
+        # все тестовые коды проходят проверку формата, значит их можно ввести на странице статуса
+        for (code,) in conn.execute("SELECT code FROM tickets"):
+            self.assertEqual(tickets.normalize_code(code), code)
+        conn.close()
+        r = self.client.get("/status", query_string={"code": "test-rej2"})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("Причина отклонения", r.get_data(as_text=True))
+
+
+class HeadersTests(Base):
+    def test_security_headers_and_cookie_flags(self):
+        r = self.send(self.client)
+        cookie = r.headers.get("Set-Cookie", "")
+        self.assertIn("did=", cookie)
+        self.assertIn("HttpOnly", cookie)
+        page = self.client.get("/")
+        self.assertIn("default-src 'self'", page.headers["Content-Security-Policy"])
+        self.assertEqual(page.headers["Cache-Control"], "no-store")
+        self.assertNotIn("<script>", page.get_data(as_text=True).replace('<script src=', ''))  # нет inline-скриптов
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Статус обращения{% endblock %}
+{% block content %}
+
+{% if not ticket %}
+  <h1>Проверить статус</h1>
+  <p class="lead">Введите код, который вы получили после отправки обращения.</p>
+
+  {% if searched %}
+    <div class="alert alert-error" role="alert">
+      Обращение с кодом «{{ raw }}» не найдено. Проверьте код: в нём 8 символов, цифры 0 и 1 и буквы O, I, L в нём не используются.
+    </div>
+  {% endif %}
+
+  <form method="get" action="{{ url_for('status') }}" class="stack">
+    <div class="field">
+      <label for="code">Код обращения</label>
+      <input id="code" name="code" type="text" class="code-input" placeholder="XXXX-XXXX" autocomplete="off"
+             autocapitalize="characters" spellcheck="false" maxlength="20" value="{{ raw or '' }}" required autofocus>
+    </div>
+    <button class="btn" type="submit">Показать статус</button>
+  </form>
+
+{% else %}
+  {% if is_new %}
+    <h1>Обращение отправлено</h1>
+    <div class="pass">
+      <p class="pass-label">Ваш код</p>
+      <p class="pass-code" id="ticket-code">{{ ticket.code }}</p>
+      <p class="pass-note">Сохраните его: сделайте скриншот или запишите. Имя мы не спрашивали, поэтому потерянный код восстановить нельзя.</p>
+      <button class="btn btn-dark" type="button" data-copy="ticket-code" hidden>Скопировать код</button>
+    </div>
+  {% else %}
+    <h1>Обращение {{ ticket.code }}</h1>
+  {% endif %}
+
+  <p class="status-line">
+    <span class="badge badge-{{ ticket.status }}">{{ STATUSES[ticket.status] }}</span>
+    <span>{{ STATUS_HINTS[ticket.status] }}</span>
+  </p>
+
+  <ol class="track" aria-label="Этапы обращения">
+    <li class="done">Новое</li>
+    <li class="{{ 'done' if ticket.status != 'new' else '' }}">В работе</li>
+    <li class="{{ 'done' if ticket.status in ('resolved', 'rejected') else '' }}">
+      {{ STATUSES[ticket.status] if ticket.status in ('resolved', 'rejected') else 'Решено или отклонено' }}
+    </li>
+  </ol>
+
+  {% if ticket.status == 'rejected' %}
+    <section class="note note-reject">
+      <h2>Причина отклонения</h2>
+      <p class="prewrap">{{ ticket.reject_reason }}</p>
+    </section>
+  {% endif %}
+
+  <section class="note">
+    <h2>Ответ модератора</h2>
+    {% if ticket.reply %}
+      <p class="prewrap">{{ ticket.reply }}</p>
+    {% else %}
+      <p class="muted">Ответа пока нет. Загляните позже — страница обновится, когда модератор ответит.</p>
+    {% endif %}
+  </section>
+
+  <section>
+    <h2>Ваше обращение</h2>
+    <dl class="facts">
+      <div><dt>Категория</dt><dd>{{ CATEGORIES[ticket.category] }}</dd></div>
+      {% if ticket.room %}<div><dt>Кабинет</dt><dd>{{ ticket.room }}</dd></div>{% endif %}
+      <div><dt>Отправлено</dt><dd>{{ ticket.created_at|dt }}</dd></div>
+      <div><dt>Обновлено</dt><dd>{{ ticket.updated_at|dt }}</dd></div>
+    </dl>
+    <p class="prewrap quote">{{ ticket.text }}</p>
+  </section>
+
+  <p><a href="{{ url_for('status') }}">Проверить другой код</a></p>
+{% endif %}
+{% endblock %}
