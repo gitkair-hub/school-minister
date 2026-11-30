@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "campus_ui.html" import buildings %}
+{% block title %}Карта общежития · НИШ Уральск{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<header class="community-intro enter">
+  <div class="case-lead"><div class="tile-icon">{{ icon('room') }}</div><h1>Карта общежития</h1></div>
+  <p class="lead">Выберите этаж общежития НИШ Уральска, чтобы посмотреть общие зоны и отправить обращение.</p>
+</header>
+{{ buildings('dormitory') }}
+
+<div class="floor-map">
+  <section class="panel floor-map-building" aria-labelledby="floor-menu-title">
+    <h2 id="floor-menu-title">Выбрать этаж</h2>
+    <nav class="floor-levels" aria-labelledby="floor-menu-title">
+      {% for level in DORMITORY_FLOORS|reverse %}
+        <a class="floor-level" href="{{ url_for('dormitory', floor=level) }}"{% if floor == level %} aria-current="true"{% endif %}>
+          <strong>{{ level }}-й этаж</strong>
+          {{ icon('arrow') }}
+        </a>
+      {% endfor %}
+    </nav>
+  </section>
+
+  <section class="panel floor-map-detail enter" aria-labelledby="floor-title">
+    <div class="section-heading">
+      <div class="tile-icon" aria-hidden="true">{{ floor }}</div>
+      <h2 id="floor-title">{{ floor }}-й этаж</h2>
+    </div>
+    <figure class="floor-diagram">
+      <ul class="floor-zones" aria-label="Общие зоны выбранного этажа">
+        {% for zone in zones %}<li class="enter">{{ icon('room') }}<span>{{ zone }}</span></li>{% endfor %}
+      </ul>
+      <figcaption>Условная 2D-схема общих зон без масштаба.</figcaption>
+    </figure>
+    <div class="campus-actions">
+      <a class="btn" href="{{ url_for('index', place='dormitory', floor=floor) }}">{{ icon('pen') }} Написать про {{ floor }}-й этаж</a>
+      <a class="case-link" href="{{ url_for('discussions', area='dormitory') }}">{{ icon('chat') }} Обсуждения общежития</a>
+    </div>
+  </section>
+</div>
+{% endblock %}

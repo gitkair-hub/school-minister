@@ -28,6 +28,27 @@ CATEGORIES = {
     "idea": "Идея",
     "other": "Другое",
 }
+DORMITORY_FLOORS = {
+    1: ("Прачечная", "Кулинарная студия", "Комната для занятий шитьём"),
+    2: ("Комната отдыха", "Комната для самоподготовки"),
+    3: ("Комната отдыха", "Комната для самоподготовки"),
+}
+DORMITORY_TOPICS = {
+    "maintenance": "Ремонт и быт",
+    "water": "Вода и отопление",
+    "laundry": "Прачечная",
+    "internet": "Интернет",
+    "quiet": "Тишина и отдых",
+    "study": "Самоподготовка",
+    "other": "Другое",
+}
+COMMUNITY_STATES = {"pending": "На проверке", "published": "Опубликовано", "hidden": "Скрыто"}
+PUBLIC_TEXT_MAX = 500
+COMMENT_MAX = 500
+COMMUNITY_PAGE_SIZE = 20
+COMMENT_LIMIT = 5
+COMMENT_IP_LIMIT = 50
+COMMENT_WINDOW = 10 * 60
 STATUSES = {
     "new": "Новое",
     "in_progress": "В работе",

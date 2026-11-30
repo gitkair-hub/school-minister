@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "campus_ui.html" import buildings, school_photo %}
+{% block title %}Карта НИШ Уральска{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<header class="community-intro enter">
+  <div class="case-lead"><div class="tile-icon">{{ icon('room') }}</div><h1>Карта НИШ Уральска</h1></div>
+  <p class="lead">Выберите здание, чтобы увидеть адрес школы или общие зоны общежития по этажам.</p>
+</header>
+{{ buildings('school') }}
+<section class="portal-hero school-overview" aria-labelledby="school-title">
+  <div class="portal-intro">
+    <h2 class="enter" id="school-title">Школьный корпус</h2>
+    <figure class="school-map enter">
+      <div class="school-map-landmark">{{ icon('room') }} <strong>НИШ Уральск</strong></div>
+      <div class="school-map-street">ул. Тауелсиздик, 16</div>
+      <figcaption>Схема расположения без масштаба.</figcaption>
+    </figure>
+    <a class="case-link enter" href="https://yandex.kz/maps/ru/org/f_z_ka_matemat_kalyq_ba_ytta_y_nazarbaev_z_atkerlik_mektebi/186594375179/">Посмотреть на карте {{ icon('arrow') }}</a>
+    <p class="lead enter">Поэтажный план школы пока недоступен.</p>
+  </div>
+  {{ school_photo() }}
+</section>
+{% endblock %}

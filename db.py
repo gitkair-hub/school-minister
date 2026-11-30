@@ -65,6 +65,30 @@ CREATE TABLE IF NOT EXISTS rate_events (
     ts   {big} NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_rate_events ON rate_events(kind, key, ts);
+
+CREATE TABLE IF NOT EXISTS dormitory_details (
+    ticket_id {big} PRIMARY KEY REFERENCES tickets(id) ON DELETE CASCADE,
+    floor     INTEGER CHECK (floor BETWEEN 1 AND 3),
+    topic     TEXT NOT NULL CHECK (topic IN ({_in(config.DORMITORY_TOPICS)}))
+);
+CREATE TABLE IF NOT EXISTS public_posts (
+    id           {pk},
+    ticket_id    {big} NOT NULL UNIQUE REFERENCES tickets(id) ON DELETE CASCADE,
+    public_text  TEXT NOT NULL CHECK (length(public_text) BETWEEN 1 AND {config.PUBLIC_TEXT_MAX}),
+    state        TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ({_in(config.COMMUNITY_STATES)})),
+    created_at   {big} NOT NULL,
+    published_at {big}
+);
+CREATE INDEX IF NOT EXISTS idx_public_posts_state_date ON public_posts(state, published_at DESC, id DESC);
+CREATE TABLE IF NOT EXISTS public_comments (
+    id         {pk},
+    post_id    {big} NOT NULL REFERENCES public_posts(id) ON DELETE CASCADE,
+    text       TEXT NOT NULL CHECK (length(text) BETWEEN 1 AND {config.COMMENT_MAX}),
+    state      TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ({_in(config.COMMUNITY_STATES)})),
+    created_at {big} NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_public_comments_post_state ON public_comments(post_id, state, id);
+CREATE INDEX IF NOT EXISTS idx_public_comments_state_id ON public_comments(state, id);
 """
     if pg:
         # В Supabase таблицы схемы public доступны из интернета через Data API по публичному ключу anon.
@@ -74,12 +98,15 @@ CREATE INDEX IF NOT EXISTS idx_rate_events ON rate_events(kind, key, ts);
         sql += """
 ALTER TABLE tickets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE rate_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE dormitory_details ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public_posts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public_comments ENABLE ROW LEVEL SECURITY;
 DO $$
 DECLARE r text;
 BEGIN
   FOREACH r IN ARRAY ARRAY['anon', 'authenticated'] LOOP
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
-      EXECUTE format('REVOKE ALL ON TABLE tickets, rate_events FROM %I', r);
+      EXECUTE format('REVOKE ALL ON TABLE tickets, rate_events, dormitory_details, public_posts, public_comments FROM %I', r);
     END IF;
   END LOOP;
 END $$;
@@ -149,6 +176,7 @@ def _connect_sqlite(path=None) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")   # читатели не блокируют писателя
     conn.execute("PRAGMA busy_timeout=5000")  # если база занята — ждать до 5 секунд, а не падать
+    conn.execute("PRAGMA foreign_keys=ON")
     return conn
 
 

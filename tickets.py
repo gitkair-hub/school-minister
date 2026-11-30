@@ -4,6 +4,7 @@
 """
 import secrets
 
+import community
 import config
 import db
 import security
@@ -53,7 +54,7 @@ def clean_form(form):
     # Браузер отправляет перенос строки как \r\n (2 символа), а в счётчике он считается за 1.
     text = form.get("text", "").replace("\r\n", "\n").replace("\r", "\n").strip()
 
-    errors = {}
+    dormitory, public_text, errors = community.clean_submission(form)
     if category not in config.CATEGORIES:
         errors["category"] = "Выберите категорию."
     if not text:
@@ -62,10 +63,12 @@ def clean_form(form):
         errors["text"] = f"Слишком длинный текст: {len(text)} из {config.TEXT_MAX} символов."
     if len(room) > config.ROOM_MAX:
         errors["room"] = f"Кабинет — не больше {config.ROOM_MAX} символов."
-    return {"category": category, "room": room or None, "text": text}, errors
+    return {"category": category, "room": room or None, "text": text,
+            "dormitory": dormitory, "public_text": public_text}, errors
 
 
-def create_ticket(conn, *, device_hash: str, ip: str, category: str, room, text: str) -> tuple[str, int]:
+def create_ticket(conn, *, device_hash: str, ip: str, category: str, room, text: str,
+                  dormitory=None, public_text=None) -> tuple[str, int]:
     """Проверяет лимиты и создаёт обращение. Возвращает код и ID записи."""
     with db.tx(conn):  # проверка лимита и запись — одна неделимая операция
         security.check(conn, "submit_device", device_hash, config.DEVICE_LIMIT, config.SUBMIT_WINDOW)
@@ -85,29 +88,39 @@ def create_ticket(conn, *, device_hash: str, ip: str, category: str, room, text:
         else:
             raise RuntimeError("не удалось подобрать уникальный код")
 
+        community.record_submission(conn, row[0], dormitory, public_text, ts)
         security.record(conn, "submit_device", device_hash)
         security.record(conn, "submit_ip", ip)
     return code, row[0]
 
 
+_TICKET_DETAILS = """
+SELECT t.*, d.floor AS dorm_floor, d.topic AS dorm_topic,
+       p.id AS discussion_id, p.state AS discussion_state
+FROM tickets AS t
+LEFT JOIN dormitory_details AS d ON d.ticket_id = t.id
+LEFT JOIN public_posts AS p ON p.ticket_id = t.id
+"""
+
+
 def get_by_code(conn, code: str):
-    return conn.execute("SELECT * FROM tickets WHERE code = ?", (code,)).fetchone()
+    return conn.execute(_TICKET_DETAILS + " WHERE t.code = ?", (code,)).fetchone()
 
 
 # ---------------------------------------------------------------- модератор
 
 def get_by_id(conn, ticket_id: int):
-    return conn.execute("SELECT * FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
+    return conn.execute(_TICKET_DETAILS + " WHERE t.id = ?", (ticket_id,)).fetchone()
 
 
 def list_tickets(conn, status: str = "", page: int = 1):
     """Одна страница обращений (config.PAGE_SIZE штук), свежие сначала. Страницы нумеруются с 1."""
-    sql = "SELECT * FROM tickets"
+    sql = _TICKET_DETAILS
     args = ()
     if status:
-        sql += " WHERE status = ?"
+        sql += " WHERE t.status = ?"
         args = (status,)
-    sql += " ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
+    sql += " ORDER BY t.created_at DESC, t.id DESC LIMIT ? OFFSET ?"
     args += (config.PAGE_SIZE, (max(page, 1) - 1) * config.PAGE_SIZE)
     return conn.execute(sql, args).fetchall()
 

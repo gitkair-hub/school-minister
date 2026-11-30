@@ -5,8 +5,8 @@
     theme: { key: "school-theme", fallback: "system", values: ["system", "light", "dark"] },
     palette: {
       key: "school-palette",
-      fallback: "indigo",
-      values: ["indigo", "teal", "sage", "amber", "rose", "graphite"],
+      fallback: "sage",
+      values: ["sage", "blue", "teal", "amber", "rose", "graphite"],
     },
   };
 

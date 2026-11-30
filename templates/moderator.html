@@ -3,6 +3,7 @@
 {% block main_class %}wide{% endblock %}
 {% block content %}
 <div class="case-lead enter"><div class="tile-icon">{{ icon('shield') }}</div><h1>Обращения</h1></div>
+<div class="campus-actions"><a class="btn btn-secondary" href="{{ url_for('moderate_discussions') }}">{{ icon('chat') }} Проверка обсуждений</a></div>
 
 {% for message in get_flashed_messages() %}
   <div class="alert alert-ok" role="status">{{ message }}</div>
@@ -31,7 +32,10 @@
       <header class="ticket-head">
         <span class="ticket-code">{{ t.code }}</span>
         <span class="badge badge-{{ t.status }}">{{ STATUSES[t.status] }}</span>
-        <span class="muted">{{ CATEGORIES[t.category] }}{% if t.room %} · каб. {{ t.room }}{% endif %} · {{ t.created_at|dt }}</span>
+        <span class="muted">
+          {% if t.dorm_topic %}Общежитие{% if t.dorm_floor %}, {{ t.dorm_floor }}-й этаж{% endif %} · {{ DORMITORY_TOPICS[t.dorm_topic] }}{% else %}{{ CATEGORIES[t.category] }}{% endif %}
+          {% if t.room %} · {{ 'комн.' if t.dorm_topic else 'каб.' }} {{ t.room }}{% endif %} · {{ t.created_at|dt }}
+        </span>
       </header>
 
       <p class="prewrap">{{ t.text }}</p>
