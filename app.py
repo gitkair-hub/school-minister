@@ -135,6 +135,12 @@ def server_error(_e):
     return error_page(500, "Что-то пошло не так", "Ошибка на нашей стороне. Попробуйте ещё раз через минуту.")
 
 
+@app.errorhandler(503)
+def community_unavailable(_e):
+    return error_page(503, "Обсуждения временно недоступны",
+                      "Школьное обращение можно отправить с главной и проверить по коду.")
+
+
 # ---------------------------------------------------------------- ученик
 
 @app.get("/")
@@ -156,9 +162,12 @@ def submit():
     if errors:
         resp = make_response(render_template("submit.html", values=request.form, errors=errors), 400)
     else:
+        conn = db.get()
+        if (clean["dormitory"] is not None or clean["public_text"] is not None) and not db.community_ready(conn):
+            return render_template("submit.html", values=request.form, errors={}, community_unavailable=True), 503
         try:
             _, ticket_id = tickets.create_ticket(
-                db.get(), device_hash=security.device_key(token), ip=ip(), **clean
+                conn, device_hash=security.device_key(token), ip=ip(), **clean
             )
             resp = redirect(url_for("sent_status", token=security.sign_receipt(ticket_id)))
         except security.RateLimited as e:
@@ -236,20 +245,27 @@ def dormitory():
     return render_template("dormitory.html", floor=floor, zones=config.DORMITORY_FLOORS[floor])
 
 
+def community_connection():
+    conn = db.get()
+    if not db.community_ready(conn):
+        abort(503)
+    return conn
+
+
 @app.get("/discussions")
 def discussions():
     area = request.args.get("area", "")
     if area not in {"school", "dormitory"}:
         area = ""
     page = min(parse_page(request.args.get("page")), 10_000)
-    posts, more = community.list_public_posts(db.get(), area, page)
+    posts, more = community.list_public_posts(community_connection(), area, page)
     return render_template("discussions.html", posts=posts, area=area, page=page, more=more)
 
 
 def render_discussion(post_id: int, *, page: int = 1, draft: str = "", error=None, code=200):
     if not 0 < post_id < 2**63:
         abort(404)
-    conn = db.get()
+    conn = community_connection()
     post = community.get_public_post(conn, post_id)
     if post is None:
         abort(404)
@@ -272,7 +288,7 @@ def discussion_comment(post_id: int):
         return render_discussion(post_id, draft=draft, code=422,
                                  error=f"Введите комментарий до {config.COMMENT_MAX} символов.")
     try:
-        community.add_comment(db.get(), post_id, draft,
+        community.add_comment(community_connection(), post_id, draft,
                               device_key=security.device_key(device_token()), ip=ip())
     except community.Missing:
         abort(404)
@@ -358,7 +374,7 @@ def moderate_discussions():
     if state not in config.COMMUNITY_STATES:
         state = "pending"
     page = min(parse_page(request.args.get("page")), 10_000)
-    items, more = community.moderation_queue(db.get(), kind, state, page)
+    items, more = community.moderation_queue(community_connection(), kind, state, page)
     return render_template("moderation_discussion.html", items=items, kind=kind,
                            state=state, page=page, more=more)
 
@@ -373,7 +389,7 @@ def moderate_discussion_item(kind: str, item_id: int):
     if expected not in config.COMMUNITY_STATES or new_state not in {"published", "hidden"} or expected == new_state:
         abort(400)
     try:
-        community.moderate(db.get(), kind, item_id, expected, new_state)
+        community.moderate(community_connection(), kind, item_id, expected, new_state)
     except community.Missing:
         abort(404)
     except community.Stale:

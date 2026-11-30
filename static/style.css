@@ -174,7 +174,7 @@ code { font-family: var(--mono); overflow-wrap: anywhere; }
 .brand { min-width: 0; display: inline-flex; gap: .6rem; align-items: center; color: var(--ink); text-decoration: none; }
 .brand img { flex: none; }
 .brand strong, .brand small { display: block; line-height: 1.2; }
-.brand strong { font-size: clamp(.9rem, 3.8vw, 1.02rem); letter-spacing: -.02em; }
+.brand strong { font-family: var(--font-display); font-size: clamp(1.04rem, 4.1vw, 1.22rem); letter-spacing: -.025em; }
 .brand small { margin-top: .18rem; color: var(--muted); font-size: .75rem; }
 .header-tools { display: flex; flex: none; align-items: center; gap: .35rem; }
 .header-popup { position: static; }
@@ -268,6 +268,8 @@ legend, label { display: block; font-weight: 650; margin-bottom: .42rem; }
 .field :is(input, textarea, select):focus { border-color: var(--accent); }
 .field [aria-invalid="true"] { border-color: var(--reject-ink); }
 .field-error { color: var(--reject-ink); margin: .35rem 0 0; font-weight: 650; font-size: .875rem; }
+#submit-form:has([data-place-select] option[value="dormitory"]:checked) .school-category { display: none; }
+#submit-form:has([data-place-select] option[value="school"]:checked) [data-dormitory-fields] { display: none; }
 .hint { margin: .32rem 0 0; font-size: .875rem; }
 .count { text-align: right; font-variant-numeric: tabular-nums; }
 .chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }

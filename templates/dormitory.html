@@ -29,7 +29,9 @@
     </div>
     <figure class="floor-diagram">
       <ul class="floor-zones" aria-label="Общие зоны выбранного этажа">
-        {% for zone in zones %}<li class="enter">{{ icon('room') }}<span>{{ zone }}</span></li>{% endfor %}
+        {% for number, zone in zones %}
+          <li class="enter"><span class="zone-number">№ {{ number }}</span><span>{{ zone }}</span></li>
+        {% endfor %}
       </ul>
       <figcaption>Условная 2D-схема общих зон без масштаба.</figcaption>
     </figure>
