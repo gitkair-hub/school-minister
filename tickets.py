@@ -47,6 +47,14 @@ def normalize_code(raw: str):
 
 # ---------------------------------------------------------------- обращения учеников
 
+def school_floor(raw: str):
+    if 1 <= len(raw) <= 2 and raw.isascii() and raw.isdigit():
+        floor = int(raw)
+        if 1 <= floor <= config.SCHOOL_FLOOR_MAX:
+            return floor
+    return None
+
+
 def clean_form(form):
     """Проверяет форму обращения. Возвращает (чистые данные, словарь ошибок)."""
     category = form.get("category", "")
@@ -63,8 +71,16 @@ def clean_form(form):
         errors["text"] = "Напишите, что случилось."
     elif len(text) > config.TEXT_MAX:
         errors["text"] = f"Слишком длинный текст: {len(text)} из {config.TEXT_MAX} символов."
-    if len(room) > config.ROOM_MAX:
-        errors["room"] = f"Кабинет — не больше {config.ROOM_MAX} символов."
+    is_school = form.get("place", "school") == "school"
+    raw_floor = form.get("school_floor", "").strip() if is_school else ""
+    floor = school_floor(raw_floor)
+    if raw_floor and floor is None:
+        errors["school_floor"] = "Введите номер этажа."
+    room_limit = config.SCHOOL_ROOMS_MAX if is_school else config.ROOM_MAX
+    if len(room) > room_limit or "\x00" in room or "\r" in room or "\n" in room:
+        errors["room"] = f"Укажите помещения в одной строке до {room_limit} символов."
+    if floor is not None:
+        room = f"{floor}-й этаж · {room}" if room else f"{floor}-й этаж"
     return {"category": category, "room": room or None, "text": text,
             "dormitory": dormitory, "public_text": public_text}, errors
 

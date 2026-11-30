@@ -156,7 +156,7 @@ class SubmitTests(Base):
         self.assertEqual(self.send(self.client, text="   ").status_code, 400)
         self.assertEqual(self.send(self.client, text="a" * 1001).status_code, 400)
         self.assertEqual(self.send(self.client, category="hacker").status_code, 400)
-        self.assertEqual(self.send(self.client, room="1" * 21).status_code, 400)
+        self.assertEqual(self.send(self.client, room="1" * (config.SCHOOL_ROOMS_MAX + 1)).status_code, 400)
         self.assertEqual(self.count(), 0)
 
     def test_text_exactly_1000_ok_and_crlf_counted_once(self):
@@ -405,6 +405,19 @@ class ModeratorTests(Base):
 
 
 class CommunityTests(Base):
+    def test_school_directory_prefills_locations_without_publishing_a_floor_plan(self):
+        campus = self.client.get("/campus").get_data(as_text=True)
+        self.assertIn('name="room" value="Библиотека"', campus)
+        self.assertIn('name="school_floor" value="1"', campus)
+        form = self.client.get("/", query_string={"place": "school", "school_floor": "2",
+                                                   "room": "201, 202"}).get_data(as_text=True)
+        self.assertIn('value="201, 202"', form)
+        self.assertIn('value="2"', form)
+        result = self.send(self.client, place="school", school_floor="2", room="201, 202")
+        self.assertEqual(result.status_code, 302)
+        self.assertIn("2-й этаж · 201, 202", self.client.get(result.location).get_data(as_text=True))
+        self.assertEqual(self.send(self.client, place="school", school_floor="1000").status_code, 400)
+
     def test_campus_links_to_the_school_and_dormitory_diagrams(self):
         start = self.client.get("/campus").get_data(as_text=True)
         self.assertIn('class="school-map enter"', start)

@@ -72,6 +72,8 @@ STATUS_HINTS = {
 # ---------- Ограничения на длину ----------
 TEXT_MAX = 1000
 ROOM_MAX = 20
+SCHOOL_ROOMS_MAX = 80
+SCHOOL_FLOOR_MAX = 99
 REPLY_MAX = 2000
 REASON_MAX = 500
 

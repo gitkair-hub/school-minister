@@ -269,6 +269,7 @@ legend, label { display: block; font-weight: 650; margin-bottom: .42rem; }
 .field [aria-invalid="true"] { border-color: var(--reject-ink); }
 .field-error { color: var(--reject-ink); margin: .35rem 0 0; font-weight: 650; font-size: .875rem; }
 #submit-form:has([data-place-select] option[value="dormitory"]:checked) .school-category { display: none; }
+#submit-form:has([data-place-select] option[value="dormitory"]:checked) .school-location-field { display: none; }
 #submit-form:has([data-place-select] option[value="school"]:checked) [data-dormitory-fields] { display: none; }
 .hint { margin: .32rem 0 0; font-size: .875rem; }
 .count { text-align: right; font-variant-numeric: tabular-nums; }

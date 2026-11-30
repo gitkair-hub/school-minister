@@ -53,6 +53,9 @@ def inject_globals():
         "NEXT_STATUSES": config.NEXT_STATUSES,
         "STATUS_HINTS": config.STATUS_HINTS,
         "TEXT_MAX": config.TEXT_MAX,
+        "ROOM_MAX": config.ROOM_MAX,
+        "SCHOOL_ROOMS_MAX": config.SCHOOL_ROOMS_MAX,
+        "SCHOOL_FLOOR_MAX": config.SCHOOL_FLOOR_MAX,
         "PUBLIC_TEXT_MAX": config.PUBLIC_TEXT_MAX,
         "COMMENT_MAX": config.COMMENT_MAX,
         "DORMITORY_FLOORS": config.DORMITORY_FLOORS,
@@ -152,6 +155,10 @@ def index():
         rooms = (str(number) for number, _ in config.DORMITORY_FLOORS.get(floor, ()))
         values = {"place": "dormitory", "floor": str(floor) if floor in config.DORMITORY_FLOORS else "",
                   "room": ", ".join(number for number in rooms if number in selected)}
+    elif request.args.get("place") == "school":
+        floor = tickets.school_floor(request.args.get("school_floor", ""))
+        values = {"school_floor": str(floor) if floor else "",
+                  "room": request.args.get("room", "").strip()[:config.SCHOOL_ROOMS_MAX]}
     if request.args.get("discussion") == "1":
         values["open_discussion"] = "1"
     return render_template("submit.html", values=values, errors={})

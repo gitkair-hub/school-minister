@@ -5,9 +5,38 @@
 {% block content %}
 <header class="community-intro enter">
   <div class="case-lead"><div class="tile-icon">{{ icon('room') }}</div><h1>Карта НИШ Уральска</h1></div>
-  <p class="lead">Выберите здание, чтобы увидеть адрес школы или общие зоны общежития по этажам.</p>
+  <p class="lead">Выберите здание, чтобы указать место обращения.</p>
 </header>
 {{ buildings('school') }}
+<div class="school-directory">
+  <section class="panel" aria-labelledby="school-directory-title">
+    <h2 id="school-directory-title">Помещения школы</h2>
+    <p class="muted">В справочнике пока есть библиотека. Если знаешь этаж и номера кабинетов, укажи их рядом.</p>
+    <h3>1-й этаж</h3>
+    <form class="school-library" method="get" action="{{ url_for('index', _anchor='appeal-title') }}">
+      <input type="hidden" name="place" value="school">
+      <input type="hidden" name="school_floor" value="1">
+      <button class="btn btn-secondary" name="room" value="Библиотека">{{ icon('room') }} Библиотека {{ icon('arrow') }}</button>
+    </form>
+    <p class="hint"><a href="https://ib.nis.edu.kz/ru/school/nzm-oral/school-page/183?menu=20&amp;parent_menu=2">Источник: сайт НИШ Уральска</a></p>
+  </section>
+  <section class="panel" aria-labelledby="school-rooms-title">
+    <h2 id="school-rooms-title">Указать кабинеты</h2>
+    <form class="stack" method="get" action="{{ url_for('index', _anchor='appeal-title') }}">
+      <input type="hidden" name="place" value="school">
+      <div class="field">
+        <label for="campus-floor">Этаж <span class="opt">(если известно)</span></label>
+        <input id="campus-floor" name="school_floor" type="number" min="1" max="{{ SCHOOL_FLOOR_MAX }}">
+      </div>
+      <div class="field">
+        <label for="campus-rooms">Кабинеты или помещения</label>
+        <input id="campus-rooms" name="room" type="text" maxlength="{{ SCHOOL_ROOMS_MAX }}"
+               placeholder="Номера через запятую" required>
+      </div>
+      <button class="btn" type="submit">{{ icon('pen') }} Продолжить к обращению</button>
+    </form>
+  </section>
+</div>
 <section class="portal-hero school-overview" aria-labelledby="school-title">
   <div class="portal-intro">
     <h2 class="enter" id="school-title">Школьный корпус</h2>
@@ -17,7 +46,6 @@
       <figcaption>Схема расположения без масштаба.</figcaption>
     </figure>
     <a class="case-link enter" href="https://yandex.kz/maps/ru/org/f_z_ka_matemat_kalyq_ba_ytta_y_nazarbaev_z_atkerlik_mektebi/186594375179/">Посмотреть на карте {{ icon('arrow') }}</a>
-    <p class="lead enter">Поэтажный план школы пока недоступен.</p>
   </div>
   {{ school_photo() }}
 </section>

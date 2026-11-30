@@ -34,7 +34,7 @@
         <span class="badge badge-{{ t.status }}">{{ STATUSES[t.status] }}</span>
         <span class="muted">
           {% if t.dorm_topic %}Общежитие{% if t.dorm_floor %}, {{ t.dorm_floor }}-й этаж{% endif %} · {{ DORMITORY_TOPICS[t.dorm_topic] }}{% else %}{{ CATEGORIES[t.category] }}{% endif %}
-          {% if t.room %} · {{ 'комн.' if t.dorm_topic else 'каб.' }} {{ t.room }}{% endif %} · {{ t.created_at|dt }}
+          {% if t.room %} · {{ t.room }}{% endif %} · {{ t.created_at|dt }}
         </span>
       </header>
 

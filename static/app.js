@@ -17,10 +17,14 @@ if (place) {
   const categoryChoice = schoolCategory.querySelector("input[name='category']");
   const floor = dormitory.querySelector("select[name='floor']");
   const map = document.querySelector("[data-place-map]");
+  const schoolFloor = document.getElementById("school-floor");
+  const room = document.getElementById("room");
   const sync = () => {
     const isDormitory = place.value === "dormitory";
     dormitory.hidden = !isDormitory;
     dormitory.disabled = !isDormitory;
+    schoolFloor.disabled = isDormitory;
+    room.maxLength = Number(isDormitory ? room.dataset.dormitoryMax : room.dataset.schoolMax);
     schoolCategory.hidden = isDormitory;
     schoolCategory.disabled = isDormitory;
     categoryChoice.required = !isDormitory;

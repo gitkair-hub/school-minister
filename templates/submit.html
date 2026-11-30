@@ -91,9 +91,18 @@
         <p class="hint count" id="text-count"><span id="count">{{ values.get('text', '')|length }}</span> из {{ TEXT_MAX }}</p>
       </div>
 
+      <div class="field school-location-field">
+        <label for="school-floor">Этаж школы <span class="opt">(если известно)</span></label>
+        <input id="school-floor" name="school_floor" type="number" min="1" max="{{ SCHOOL_FLOOR_MAX }}"
+               value="{{ values.get('school_floor', '') }}"
+               {% if errors.get('school_floor') %}aria-invalid="true" aria-describedby="school-floor-error"{% endif %}>
+        {% if errors.get('school_floor') %}<p class="field-error" id="school-floor-error" role="alert">{{ errors.school_floor }}</p>{% endif %}
+      </div>
       <div class="field">
-        <label for="room">Кабинет или комната <span class="opt">(если нужно)</span></label>
-        <input id="room" name="room" type="text" maxlength="20" placeholder="Например, 305" value="{{ values.get('room', '') }}" autocomplete="off"
+        <label for="room">Кабинеты или помещения <span class="opt">(если нужно)</span></label>
+        <input id="room" name="room" type="text" maxlength="{{ ROOM_MAX if values.get('place') == 'dormitory' else SCHOOL_ROOMS_MAX }}"
+               placeholder="Номера через запятую или название" value="{{ values.get('room', '') }}" autocomplete="off"
+               data-school-max="{{ SCHOOL_ROOMS_MAX }}" data-dormitory-max="{{ ROOM_MAX }}"
                {% if errors.get('room') %}aria-invalid="true" aria-describedby="room-error"{% endif %}>
         {% if errors.get('room') %}<p class="field-error" id="room-error" role="alert">{{ errors.room }}</p>{% endif %}
       </div>
