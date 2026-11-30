@@ -28,11 +28,26 @@
             <title id="virtual-floor-title">Карта школьного корпуса, {{ floor }}-й этаж</title>
             <g aria-hidden="true">
               {% for block in plan.blocks %}<path class="map-shell" d="{{ block }}"/>{% endfor %}
+              <g class="school-corridors">
+                {% for corridor in plan.corridors %}
+                  <path class="school-corridor-edge" d="{{ corridor.path }}" stroke-width="{{ corridor.width + 7 }}"/>
+                {% endfor %}
+                {% for corridor in plan.corridors %}
+                  <path class="school-corridor-floor" d="{{ corridor.path }}" stroke-width="{{ corridor.width }}"/>
+                {% endfor %}
+              </g>
+              {% set x, y, angle = plan.corridor_label %}
+              <text class="map-corridor-label" x="{{ x }}" y="{{ y }}"
+                    transform="rotate({{ angle }} {{ x }} {{ y }})">Коридор</text>
             </g>
             {{ room_shapes(plan.rooms) }}
           </svg>
         </div>
-        <figcaption><span class="map-legend">Кабинеты и общие помещения · схема без масштаба</span></figcaption>
+        <figcaption class="school-map-key">
+          <span class="map-legend">Помещения</span>
+          <span class="map-legend map-legend-corridor">Коридоры</span>
+          <span>Схема без масштаба</span>
+        </figcaption>
       </figure>
       {{ map_selection() }}
       <div class="campus-actions">

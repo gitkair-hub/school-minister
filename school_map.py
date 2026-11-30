@@ -5,10 +5,17 @@ from typing import NamedTuple
 from floor_map import Room, room
 
 
+class Corridor(NamedTuple):
+    path: str
+    width: int
+
+
 class FloorPlan(NamedTuple):
     frame: str
     rooms: dict[str, Room]
     blocks: tuple[str, ...]
+    corridors: tuple[Corridor, ...]
+    corridor_label: tuple[int, int, int]
 
 
 def diagonal_rooms(origin, offset, depth, positions, *, slope=1):
@@ -41,12 +48,12 @@ BIOLOGY = ("Биология", "Биология")
 MATH = ("Математика", "Математика")
 
 
-def plan(frame, rooms, *blocks):
-    return FloorPlan(frame, dict(sorted(rooms.items())), blocks)
+def plan(frame, rooms, *, blocks, corridors, corridor_label):
+    return FloorPlan(frame, dict(sorted(rooms.items())), blocks, corridors, corridor_label)
 
 
-# Диагональные крылья и группы помещений показаны в той же ориентации,
-# что на фотографиях первого и второго этажей. Между группами оставлены поля.
+# На первых двух этажах диагональные крылья окружают открытый двор.
+# На третьем этаже учебный блок повёрнут: его продольный коридор идёт горизонтально.
 SCHOOL_FLOOR_PLANS = {
     1: plan("0 0 1200 820", {
         **diagonal_rooms((110, 258), -108, 166, [
@@ -70,13 +77,21 @@ SCHOOL_FLOOR_PLANS = {
             ("121", 240, 90, "Экономика", "Экономика"),
         ]),
         "113": room(25, 618, 274, 756, "Спортзал", "Спортзал"),
-        "133": room(956, 579, 1168, 674, "Библиотека", "Библиотека"),
-        "134": room(956, 674, 1168, 792, "Актовый зал", "Актовый зал"),
-        "135": room(838, 704, 928, 792, "Искусство", "Искусство"),
-        "136": room(838, 574, 928, 640, "Искусство", "Искусство"),
-        "136/1": room(838, 640, 928, 704, "Гончарная", "Гончарная"),
-    }, "M208 194L453 438L284 607L39 362Z", "M528 36L987 495L813 670L353 211Z",
-       "M19 612H280V762H19Z", "M832 568H936V573H1174V798H832Z"),
+        "133": room(962, 598, 1168, 687, "Библиотека", "Библиотека"),
+        "134": room(962, 687, 1168, 792, "Актовый зал", "Актовый зал"),
+        "135": room(822, 734, 914, 792, "Искусство", "Искусство"),
+        "136": room(822, 618, 914, 676, "Искусство", "Искусство"),
+        "136/1": room(822, 676, 914, 734, "Гончарная", "Гончарная"),
+    }, blocks=(
+        "M208 194L453 438L284 607L39 362Z",
+        "M528 36L987 495L813 670L353 211Z",
+        "M19 612H280V762H19Z",
+        "M816 612H914L938 592H1174V798H816Z",
+    ), corridors=(
+        Corridor("M442 122L938 618V792", 48),
+        Corridor("M251 399L390 538L452 600H500L710 390", 48),
+        Corridor("M390 538L312 616V682H274", 44),
+    ), corridor_label=(596, 504, -45)),
     2: plan("0 0 1200 890", {
         **diagonal_rooms((105, 253), -109, 85, [
             ("236", 0, 75, *PHYSICS),
@@ -109,7 +124,7 @@ SCHOOL_FLOOR_PLANS = {
             ("226", 572, 80, *RUSSIAN),
             ("225", 652, 82, "Кабинет для групповой работы", "Групповая"),
         ]),
-        **diagonal_rooms((320, 720), -45, 90, [
+        **diagonal_rooms((366, 674), 24, 80, [
             ("232", 0, 76, *KAZAKH),
             ("231", 76, 76, *KAZAKH),
             ("230", 152, 76, *KAZAKH),
@@ -118,17 +133,27 @@ SCHOOL_FLOOR_PLANS = {
         "210": room(808, 796, 924, 864, *RUSSIAN),
         "209": room(924, 796, 1039, 864, *RUSSIAN),
         "208": room(1039, 796, 1168, 864, *ENGLISH),
-        "204": room(1039, 602, 1168, 666, *ENGLISH),
-        "205": room(1039, 666, 1168, 728, *ENGLISH),
-        "206": room(1039, 728, 1168, 788, *ENGLISH),
-        "224": room(947, 671, 1029, 728, *ENGLISH),
-        "223": room(947, 728, 1029, 788, *ENGLISH),
-    }, "M181 166L469 455L307 617L18 329Z", "M516 24L1048 555L877 726L348 193Z",
-       "M280 694L480 494L543 557L343 757Z", "M393 790H811V791H941V665H1033V596H1174V870H393Z"),
+        "204": room(1078, 598, 1168, 658, *ENGLISH),
+        "205": room(1078, 658, 1168, 718, *ENGLISH),
+        "206": room(1078, 718, 1168, 788, *ENGLISH),
+        "224": room(947, 651, 1030, 698, *ENGLISH),
+        "223": room(947, 698, 1030, 744, *ENGLISH),
+    }, blocks=(
+        "M181 166L469 455L307 617L18 329Z",
+        "M516 24L1048 555L877 726L348 193Z",
+        "M342 658L512 489L609 586L440 756Z",
+        "M393 767H941V620L989 592H1174V870H393Z",
+    ), corridors=(
+        Corridor("M105 253L391 539V576L430 610", 48),
+        Corridor("M440 112L970 642L1017 595H1054V770", 48),
+        Corridor("M684 356L320 720V770H1054", 48),
+        Corridor("M655 327L624 358V770", 42),
+    ), corridor_label=(724, 770, 0)),
     3: plan("0 0 940 350", {
         **{str(number): room(24 + index * 178, 24, 24 + (index + 1) * 178, 139, *MATH)
            for index, number in enumerate(range(301, 306))},
         "307": room(24, 217, 378, 326, *MATH),
         "306": room(504, 217, 804, 326, *MATH),
-    }, "M18 18H922V223H810V332H18Z"),
+    }, blocks=("M18 18H922V223H810V332H18Z",),
+       corridors=(Corridor("M22 178H920", 78),), corridor_label=(470, 178, 0)),
 }

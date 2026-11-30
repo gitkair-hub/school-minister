@@ -114,6 +114,20 @@
 .school-floor-map .map-viewport { max-height: min(66vh, 35rem); }
 .school-floor-map .map-room-number { font-size: 30px; }
 .school-floor-map .map-room-label { font-size: 13px; }
+.school-floor-map .map-shell { stroke-width: 3; }
+.school-corridors path { fill: none; stroke-linejoin: bevel; }
+.school-corridor-edge { stroke: var(--control-line); }
+.school-corridor-floor { stroke: var(--surface); }
+.school-floor-map .map-corridor-label { font-size: 22px; }
+.school-floor-map .map-zone:not([aria-pressed="true"]):not(:hover):not(:focus-visible) path {
+  fill: var(--surface-raised);
+}
+.floor-plan .school-map-key { justify-content: flex-start; column-gap: 1rem; }
+.school-map-key .map-legend::before { background: var(--surface-raised); }
+.school-map-key .map-legend-corridor::before {
+  border-color: var(--control-line);
+  background: var(--surface);
+}
 .floor-levels { margin-bottom: 0; }
 .floor-plan { margin: 0 0 1.15rem; }
 .map-toolbar { display: flex; justify-content: flex-end; gap: .4rem; margin-bottom: .45rem; }

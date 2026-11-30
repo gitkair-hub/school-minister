@@ -411,6 +411,8 @@ class CommunityTests(Base):
                 campus = self.client.get("/campus", query_string={"floor": floor}).get_data(as_text=True)
                 self.assertIn(f'href="/campus?floor={floor}" aria-current="true"', campus)
                 self.assertIn(f'Карта школьного корпуса, {floor}-й этаж', campus)
+                self.assertIn('class="school-corridor-floor"', campus)
+                self.assertIn('class="map-legend map-legend-corridor">Коридоры', campus)
                 self.assertIn(f'name="school_floor" value="{floor}"', campus)
                 self.assertIn(f'data-map-zone="{room}"', campus)
                 self.assertIn(f'name="room" value="{room}"', campus)
