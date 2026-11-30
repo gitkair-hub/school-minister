@@ -60,9 +60,10 @@ class Base(unittest.TestCase):
     def make_ticket(self, n=0, **kw):
         conn = db.connect()
         try:
-            return tickets.create_ticket(conn, device_hash=f"dev{n}", ip="9.9.9.9",
-                                         category=kw.get("category", "tech"), room=kw.get("room"),
-                                         text=kw.get("text", "Не работает проектор"))
+            code, _ = tickets.create_ticket(conn, device_hash=f"dev{n}", ip="9.9.9.9",
+                                            category=kw.get("category", "tech"), room=kw.get("room"),
+                                            text=kw.get("text", "Не работает проектор"))
+            return code
         finally:
             conn.close()
 
@@ -105,15 +106,50 @@ class SubmitTests(Base):
     def test_submit_creates_ticket_and_shows_code(self):
         r = self.send(self.client)
         self.assertEqual(r.status_code, 302)
-        self.assertIn("/status?code=", r.headers["Location"])
-        page = self.client.get(r.headers["Location"])
+        location = r.headers["Location"]
+        self.assertTrue(location.startswith("/status/sent/"))
+        page = self.client.get(location)
         self.assertEqual(page.status_code, 200)
         html = page.get_data(as_text=True)
         self.assertIn("Обращение отправлено", html)
         self.assertEqual(self.count(), 1)
-        row = db.connect().execute("SELECT * FROM tickets").fetchone()
+        conn = db.connect()
+        try:
+            row = conn.execute("SELECT * FROM tickets").fetchone()
+        finally:
+            conn.close()
         self.assertEqual((row["status"], row["room"], row["version"]), ("new", "12", 1))
         self.assertIn(row["code"], html)
+        self.assertNotIn(row["code"], location)
+
+    def test_receipt_download_contains_only_code_and_instructions(self):
+        result = self.send(self.client, text="Текст только для модератора и автора")
+        location = result.headers["Location"]
+        response = self.client.get(location + "?download=1")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.mimetype, "text/plain")
+        self.assertIn("attachment", response.headers["Content-Disposition"])
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
+        receipt = response.get_data(as_text=True)
+        self.assertRegex(receipt, r"Код обращения: [2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}")
+        self.assertIn("http://localhost/status", receipt)
+        self.assertNotIn("Текст только для модератора и автора", receipt)
+        other = self.new_client()
+        with other.session_transaction() as other_session:
+            other_session["csrf"] = "different-browser-token"
+        self.assertEqual(other.get(location).status_code, 404)
+        self.assertEqual(other.get(location + "?download=1").status_code, 404)
+        code = receipt.splitlines()[1].split(": ", 1)[1]
+        with mock.patch("itsdangerous.timed.TimestampSigner.get_timestamp", return_value=db.now() + 16 * 60):
+            self.assertEqual(self.client.get(location).status_code, 404)
+            self.assertEqual(self.post(self.client, "/status", code=code).status_code, 200)
+
+    def test_receipts_for_two_submissions_can_be_opened_in_either_order(self):
+        first = self.send(self.client, text="Первая тестовая заявка").headers["Location"]
+        second = self.send(self.client, text="Вторая тестовая заявка").headers["Location"]
+        self.assertNotEqual(first, second)
+        self.assertIn("Вторая тестовая заявка", self.client.get(second).get_data(as_text=True))
+        self.assertIn("Первая тестовая заявка", self.client.get(first).get_data(as_text=True))
 
     def test_validation(self):
         self.assertEqual(self.send(self.client, text="").status_code, 400)
@@ -205,6 +241,15 @@ class RateLimitTests(Base):
 
 
 class StatusTests(Base):
+    def test_status_form_looks_up_code_in_request_body(self):
+        code = self.make_ticket(text="Обращение для проверки формы")
+        page = self.client.get("/status").get_data(as_text=True)
+        self.assertIn('<form method="post" action="/status"', page)
+        response = self.post(self.client, "/status", code=code.lower())
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Обращение для проверки формы", response.get_data(as_text=True))
+        self.assertNotIn("Location", response.headers)
+
     def test_lookup_is_forgiving_about_format(self):
         conn = db.connect()
         conn.execute("INSERT INTO tickets (code, category, text, created_at, updated_at) "
@@ -276,6 +321,8 @@ class ModeratorTests(Base):
 
         # «новое» нельзя сразу перевести в «решено»
         self.assertEqual(self.post(self.client, url, version="1", status="resolved").status_code, 422)
+        self.assertEqual(self.post(self.client, url, version="1", status="rejected",
+                                   reject_reason="Дубликат").status_code, 422)
         self.assertEqual(self.ticket(code)["status"], "new")
 
         self.assertEqual(self.post(self.client, url, version="1", status="in_progress", reply="Принято").status_code, 302)
@@ -324,6 +371,29 @@ class ModeratorTests(Base):
         row = self.ticket(code)
         self.assertEqual((row["reply"], row["version"]), ("Беру", 2))  # а чужая запись не затёрта
 
+    def test_conflict_preserves_draft_when_ticket_leaves_filter(self):
+        code = self.make_ticket()
+        tid = self.ticket(code)["id"]
+        a, b = self.new_client(), self.new_client()
+        self.login(a)
+        self.login(b)
+        url = f"/moderator/tickets/{tid}"
+        self.assertEqual(self.post(a, url, version="1", status="in_progress").status_code, 302)
+        self.assertEqual(self.post(a, url, version="2", status="resolved",
+                                   reply="Ответ первого модератора").status_code, 302)
+
+        response = self.post(b, url, version="2", status="rejected", back_status="in_progress",
+                             reply="Ответ второго модератора", reject_reason="Черновик причины")
+        self.assertEqual(response.status_code, 409)
+        html = response.get_data(as_text=True)
+        self.assertIn(code, html)
+        self.assertIn("это обращение уже изменил другой модератор", html)
+        self.assertIn("Ответ первого модератора", html)
+        self.assertIn("Ответ второго модератора", html)
+        self.assertIn("Черновик причины", html)
+        self.assertIn('name="version" value="3"', html)
+        self.assertIn('href="/moderator?status=in_progress">Вернуться к списку', html)
+
     def test_csrf_is_required(self):
         self.login(self.client)
         r = self.client.post("/moderator/logout", data={})
@@ -362,6 +432,20 @@ class SeedTests(Base):
         r = self.client.get("/status", query_string={"code": "test-rej2"})
         self.assertEqual(r.status_code, 200)
         self.assertIn("Причина отклонения", r.get_data(as_text=True))
+
+    def test_seed_fills_missing_demo_tickets_without_changing_existing_rows(self):
+        code = self.make_ticket(text="Уже созданное обращение")
+        conn = db.connect()
+        try:
+            self.assertEqual(seed.seed(conn), 10)
+            conn.execute("UPDATE tickets SET reply = ? WHERE code = ?", ("Ответ сохранён", "TEST-NEW2"))
+            conn.execute("DELETE FROM tickets WHERE code = ?", ("TEST-NEW3",))
+            self.assertEqual(seed.seed(conn), 1)
+            self.assertEqual(tickets.get_by_code(conn, "TEST-NEW2")["reply"], "Ответ сохранён")
+            self.assertEqual(tickets.get_by_code(conn, code)["text"], "Уже созданное обращение")
+            self.assertEqual(seed.seed(conn), 0)
+        finally:
+            conn.close()
 
 
 class HeadersTests(Base):

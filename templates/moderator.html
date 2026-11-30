@@ -2,7 +2,7 @@
 {% block title %}Обращения — модератор{% endblock %}
 {% block main_class %}wide{% endblock %}
 {% block content %}
-<h1>Обращения</h1>
+<div class="case-lead enter"><div class="tile-icon">{{ icon('shield') }}</div><h1>Обращения</h1></div>
 
 {% for message in get_flashed_messages() %}
   <div class="alert alert-ok" role="status">{{ message }}</div>
@@ -14,6 +14,10 @@
     <a href="{{ url_for('moderator', status=key) }}" {% if current == key %}aria-current="page"{% endif %}>{{ title }} <span>{{ counts[key] }}</span></a>
   {% endfor %}
 </nav>
+
+{% if conflict_ticket %}
+  <p><a href="{{ url_for('moderator', status=current or None, page=page if page > 1 else None) }}">Вернуться к списку</a></p>
+{% endif %}
 
 {% if not rows %}
   <p class="muted empty">В этом разделе обращений пока нет.</p>
@@ -41,7 +45,7 @@
 
       <details {% if has_error %}open{% endif %}>
         <summary>Ответить или сменить статус</summary>
-        <form method="post" action="{{ url_for('moderator_update', ticket_id=t.id) }}" class="stack mod-form">
+        <form method="post" action="{{ url_for('moderator_update', ticket_id=t.id) }}" class="stack mod-form" data-pending="Сохраняем…">
           <input type="hidden" name="csrf" value="{{ csrf() }}">
           <input type="hidden" name="version" value="{{ t.version }}">
           <input type="hidden" name="back_status" value="{{ current }}">
@@ -68,6 +72,8 @@
               <label for="reason-{{ t.id }}">Причина отклонения <span class="opt">(обязательна, если отклоняете)</span></label>
               <input id="reason-{{ t.id }}" name="reject_reason" type="text" maxlength="500" value="{{ d.get('reject_reason', '') if d else '' }}">
             </div>
+          {% elif conflict_ticket and d and d.get('reject_reason') %}
+            <p class="prewrap note-inline"><strong>Ваш черновик причины отклонения:</strong> {{ d.get('reject_reason') }}</p>
           {% endif %}
 
           <div class="field">
@@ -75,14 +81,14 @@
             <textarea id="reply-{{ t.id }}" name="reply" rows="4" maxlength="2000">{{ d.get('reply', '') if d else (t.reply or '') }}</textarea>
           </div>
 
-          <button class="btn" type="submit">Сохранить</button>
+          <button class="btn" type="submit"><span data-button-label>Сохранить</span>{{ icon('check') }}</button>
         </form>
       </details>
     </article>
   {% endfor %}
 </div>
 
-{% if pages > 1 %}
+{% if pages > 1 and not conflict_ticket %}
 <nav class="tabs" aria-label="Страницы">
   {% if page > 1 %}<a href="{{ url_for('moderator', status=current or None, page=(page - 1) if page > 2 else None) }}">← Новее</a>{% endif %}
   <span class="muted">Страница {{ page }} из {{ pages }}</span>
