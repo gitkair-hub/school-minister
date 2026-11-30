@@ -147,7 +147,11 @@ def community_unavailable(_e):
 def index():
     values = {}
     if request.args.get("place") == "dormitory":
-        values = {"place": "dormitory", "floor": request.args.get("floor", "")}
+        floor = request.args.get("floor", type=int)
+        selected = set(request.args.getlist("room"))
+        rooms = (str(number) for number, _ in config.DORMITORY_FLOORS.get(floor, ()))
+        values = {"place": "dormitory", "floor": str(floor) if floor in config.DORMITORY_FLOORS else "",
+                  "room": ", ".join(number for number in rooms if number in selected)}
     if request.args.get("discussion") == "1":
         values["open_discussion"] = "1"
     return render_template("submit.html", values=values, errors={})

@@ -416,9 +416,22 @@ class CommunityTests(Base):
         self.assertIn('href="/dormitory?floor=3" aria-current="true"', floor)
         self.assertIn('class="floor-diagram"', floor)
         self.assertIn("Комната для самоподготовки", floor)
-        self.assertIn('href="/?place=dormitory&amp;floor=3"', floor)
+        self.assertIn('action="/#appeal-title"', floor)
+        self.assertIn('name="floor" value="3"', floor)
         invalid = self.client.get("/campus?building=dormitory&floor=99")
         self.assertEqual(invalid.location, "/dormitory?floor=1")
+
+    def test_dormitory_map_prefills_multiple_selected_rooms(self):
+        page = self.client.get("/dormitory?floor=2").get_data(as_text=True)
+        self.assertIn('name="room" value="32"', page)
+        self.assertIn('name="room" value="33"', page)
+        form = self.client.get("/?place=dormitory&floor=2&room=33&room=32&room=32&room=52").get_data(as_text=True)
+        self.assertIn('value="32, 33"', form)
+        result = self.post(self.client, "/", place="dormitory", floor="2", room="32, 33",
+                           text="Замечание по двум помещениям.")
+        self.assertEqual(result.status_code, 302)
+        receipt = self.client.get(result.location).get_data(as_text=True)
+        self.assertIn("<dt>Помещения</dt><dd>32, 33</dd>", receipt)
 
     def latest_discussion(self):
         conn = db.connect()
@@ -445,7 +458,7 @@ class CommunityTests(Base):
         self.assertIn("№ 52", top_floor)
         self.assertNotIn("№ 33", top_floor)
         self.assertNotIn("Прачечная", upper_floor)
-        self.assertIn('href="/?place=dormitory&amp;floor=2"', upper_floor)
+        self.assertIn('name="floor" value="2"', upper_floor)
         form = self.client.get("/?place=dormitory&floor=2").get_data(as_text=True)
         self.assertIn('<option value="dormitory" selected>', form)
         self.assertIn('<option value="2" selected>', form)
