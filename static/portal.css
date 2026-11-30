@@ -188,11 +188,32 @@
   font-size: .86rem;
 }
 .school-plan-photo { margin-inline-start: auto; }
-.school-plan-preview { flex: 0 0 100%; margin-top: .55rem; }
-.school-plan-preview img {
+.school-photo-dialog {
+  inset: 0;
+  width: min(calc(100% - 1.5rem), 49rem);
+  max-height: calc(100dvh - 1.5rem);
+  margin: auto;
+  padding: clamp(.65rem, 2vw, 1.2rem);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+}
+.school-photo-dialog::backdrop { background: rgb(0 0 0 / 65%); }
+.school-photo-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+  margin-bottom: .6rem;
+}
+.school-photo-dialog-header h2 { margin: 0; font-size: clamp(.95rem, 3vw, 1.25rem); }
+.school-photo-dialog img {
   display: block;
-  width: min(100%, 24rem);
+  width: auto;
   height: auto;
+  max-width: 100%;
+  max-height: calc(100dvh - 8rem);
   margin-inline: auto;
   border-radius: var(--radius-control);
 }

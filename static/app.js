@@ -215,3 +215,29 @@ if (floorMap) {
   toolbar.hidden = false;
   renderSelection();
 }
+
+const schoolPhotoLink = document.querySelector("[data-school-photo-open]");
+const schoolPhotoDialog = document.getElementById("school-photo-dialog");
+if (schoolPhotoLink && typeof schoolPhotoDialog?.showModal === "function") {
+  const photoTemplate = schoolPhotoDialog.querySelector("template");
+  schoolPhotoLink.setAttribute("aria-haspopup", "dialog");
+  schoolPhotoLink.setAttribute("aria-controls", schoolPhotoDialog.id);
+
+  schoolPhotoLink.addEventListener("click", (event) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (photoTemplate.isConnected) photoTemplate.replaceWith(photoTemplate.content);
+    schoolPhotoDialog.showModal();
+  });
+
+  schoolPhotoDialog.addEventListener("click", (event) => {
+    if (event.target !== schoolPhotoDialog) return;
+    const bounds = schoolPhotoDialog.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX > bounds.right
+        || event.clientY < bounds.top || event.clientY > bounds.bottom) {
+      schoolPhotoDialog.close();
+    }
+  });
+
+  schoolPhotoDialog.addEventListener("close", () => schoolPhotoLink.focus({ preventScroll: true }));
+}

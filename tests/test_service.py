@@ -430,7 +430,9 @@ class CommunityTests(Base):
                 photo_url = f"/static/school/floor-{floor}.png"
                 html = self.client.get(f"/campus?floor={floor}").get_data(as_text=True)
                 self.assertIn(f'href="{photo_url}" target="_blank"', html)
-                self.assertIn(f'<img src="{photo_url}"', html)
+                self.assertIn('id="school-photo-dialog"', html)
+                self.assertRegex(html, rf'<template>\s*<img src="{photo_url}"')
+                self.assertNotIn('class="school-plan-preview"', html)
                 self.assertNotIn(f'href="{image_url}"', html)
                 with self.client.get(photo_url) as photo:
                     self.assertEqual(photo.status_code, 200)
