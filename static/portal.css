@@ -187,12 +187,15 @@
   color: var(--muted);
   font-size: .86rem;
 }
-.floor-plan .school-map-caption {
-  display: grid;
-  justify-content: stretch;
-  row-gap: .15rem;
+.school-plan-photo { margin-inline-start: auto; }
+.school-plan-preview { flex: 0 0 100%; margin-top: .55rem; }
+.school-plan-preview img {
+  display: block;
+  width: min(100%, 24rem);
+  height: auto;
+  margin-inline: auto;
+  border-radius: var(--radius-control);
 }
-.school-plan-photo { justify-self: center; }
 .map-legend { display: inline-flex; align-items: center; gap: .4rem; }
 .map-legend::before {
   content: "";

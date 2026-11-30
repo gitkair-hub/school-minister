@@ -21,6 +21,7 @@
     <form method="get" action="{{ url_for('index', _anchor='appeal-title') }}" data-map-form>
       <input type="hidden" name="place" value="school">
       <input type="hidden" name="school_floor" value="{{ floor }}">
+      {% set plan_photo_url = url_for('static', filename='school/floor-' ~ floor ~ '.png') %}
       <figure class="floor-plan">
         {{ map_toolbar() }}
         <div class="map-viewport" data-map-viewport data-zoom="1" tabindex="0" role="region"
@@ -33,8 +34,11 @@
             <span class="map-legend map-legend-corridor">Коридоры</span>
             <span>Схема без масштаба</span>
           </span>
-          <a class="case-link school-plan-photo" href="{{ url_for('static', filename='school/floor-' ~ floor ~ '.png') }}"
-             target="_blank" rel="noopener">Фото плана ↗</a>
+          <a class="case-link school-plan-photo" href="{{ plan_photo_url }}" target="_blank" rel="noopener">Фото плана ↗</a>
+          <div class="school-plan-preview">
+            <img src="{{ plan_photo_url }}" width="1500" height="1500" loading="lazy"
+                 alt="Фотография плана {{ floor }}-го этажа школы">
+          </div>
         </figcaption>
       </figure>
       {{ map_selection() }}
