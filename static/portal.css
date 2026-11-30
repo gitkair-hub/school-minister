@@ -118,6 +118,12 @@
 .school-floor-map .map-room-number { font-size: 30px; }
 .school-floor-map .map-room-label { font-size: 13px; }
 .school-floor-map .map-shell { stroke-width: 3; }
+.school-open-area {
+  fill: var(--accent-mist);
+  stroke: var(--control-line);
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+}
 .school-corridors path { fill: none; stroke-linejoin: bevel; }
 .school-corridor-edge { stroke: var(--control-line); }
 .school-corridor-floor { stroke: var(--surface); }
