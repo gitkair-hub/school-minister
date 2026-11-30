@@ -5,7 +5,7 @@
 {% block content %}
 <header class="community-intro enter">
   <div class="case-lead"><div class="tile-icon">{{ icon('room') }}</div><h1>Карта общежития</h1></div>
-  <p class="lead">Выберите этаж общежития НИШ Уральска, чтобы посмотреть общие зоны и отправить обращение.</p>
+  <p class="lead">Выберите этаж и отметьте одно или несколько общих помещений для обращения.</p>
 </header>
 {{ buildings('dormitory') }}
 
@@ -27,18 +27,27 @@
       <div class="tile-icon" aria-hidden="true">{{ floor }}</div>
       <h2 id="floor-title">{{ floor }}-й этаж</h2>
     </div>
-    <figure class="floor-diagram">
-      <ul class="floor-zones" aria-label="Общие зоны выбранного этажа">
-        {% for number, zone in zones %}
-          <li class="enter"><span class="zone-number">№ {{ number }}</span><span>{{ zone }}</span></li>
-        {% endfor %}
-      </ul>
-      <figcaption>Условная 2D-схема общих зон без масштаба.</figcaption>
-    </figure>
-    <div class="campus-actions">
-      <a class="btn" href="{{ url_for('index', place='dormitory', floor=floor) }}">{{ icon('pen') }} Написать про {{ floor }}-й этаж</a>
-      <a class="case-link" href="{{ url_for('discussions', area='dormitory') }}">{{ icon('chat') }} Обсуждения общежития</a>
-    </div>
+    <form method="get" action="{{ url_for('index', _anchor='appeal-title') }}">
+      <input type="hidden" name="place" value="dormitory">
+      <input type="hidden" name="floor" value="{{ floor }}">
+      <figure class="floor-diagram">
+        <ul class="floor-zones" aria-label="Общие зоны выбранного этажа">
+          {% for number, zone in zones %}
+            <li class="enter">
+              <label class="floor-choice">
+                <input type="checkbox" name="room" value="{{ number }}">
+                <span class="zone-number">№ {{ number }}</span><span>{{ zone }}</span>
+              </label>
+            </li>
+          {% endfor %}
+        </ul>
+        <figcaption>Условная 2D-схема общих зон без масштаба.</figcaption>
+      </figure>
+      <div class="campus-actions">
+        <button class="btn" type="submit">{{ icon('pen') }} Продолжить к обращению</button>
+        <a class="case-link" href="{{ url_for('discussions', area='dormitory') }}">{{ icon('chat') }} Обсуждения общежития</a>
+      </div>
+    </form>
   </section>
 </div>
 {% endblock %}

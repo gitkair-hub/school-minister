@@ -84,7 +84,7 @@
       {% else %}
         <div><dt>Категория</dt><dd>{{ CATEGORIES[ticket.category] }}</dd></div>
       {% endif %}
-      {% if ticket.room %}<div><dt>{{ 'Комната' if ticket.dorm_topic else 'Кабинет' }}</dt><dd>{{ ticket.room }}</dd></div>{% endif %}
+      {% if ticket.room %}<div><dt>{{ 'Помещения' if ticket.dorm_topic else 'Кабинет' }}</dt><dd>{{ ticket.room }}</dd></div>{% endif %}
       <div><dt>Отправлено</dt><dd>{{ ticket.created_at|dt }}</dd></div>
       <div><dt>Обновлено</dt><dd>{{ ticket.updated_at|dt }}</dd></div>
     </dl>
