@@ -1,39 +1,45 @@
 {% extends "base.html" %}
 {% from "campus_ui.html" import buildings, school_photo %}
+{% from "floor_ui.html" import floor_menu, map_toolbar, map_selection, room_list, room_shapes %}
 {% block title %}Карта НИШ Уральска{% endblock %}
 {% block main_class %}wide{% endblock %}
 {% block content %}
 <header class="community-intro enter">
   <div class="case-lead"><div class="tile-icon">{{ icon('room') }}</div><h1>Карта НИШ Уральска</h1></div>
-  <p class="lead">Выберите здание, чтобы указать место обращения.</p>
+  <p class="lead">Выберите этаж и отметьте кабинеты на схеме или в списке.</p>
 </header>
 {{ buildings('school') }}
-<div class="school-directory">
-  <section class="panel" aria-labelledby="school-directory-title">
-    <h2 id="school-directory-title">Помещения школы</h2>
-    <p class="muted">В справочнике пока есть библиотека. Если знаешь этаж и номера кабинетов, укажи их рядом.</p>
-    <h3>1-й этаж</h3>
-    <form class="school-library" method="get" action="{{ url_for('index', _anchor='appeal-title') }}">
+<div class="floor-map school-floor-map">
+  {{ floor_menu('campus', floors, floor) }}
+
+  <section class="panel floor-map-detail enter" aria-labelledby="floor-title" data-floor-map>
+    <div class="section-heading">
+      <div class="tile-icon" aria-hidden="true">{{ floor }}</div>
+      <h2 id="floor-title">{{ floor }}-й этаж</h2>
+    </div>
+    <form method="get" action="{{ url_for('index', _anchor='appeal-title') }}" data-map-form>
       <input type="hidden" name="place" value="school">
-      <input type="hidden" name="school_floor" value="1">
-      <button class="btn btn-secondary" name="room" value="Библиотека">{{ icon('room') }} Библиотека {{ icon('arrow') }}</button>
-    </form>
-    <p class="hint"><a href="https://ib.nis.edu.kz/ru/school/nzm-oral/school-page/183?menu=20&amp;parent_menu=2">Источник: сайт НИШ Уральска</a></p>
-  </section>
-  <section class="panel" aria-labelledby="school-rooms-title">
-    <h2 id="school-rooms-title">Указать кабинеты</h2>
-    <form class="stack" method="get" action="{{ url_for('index', _anchor='appeal-title') }}">
-      <input type="hidden" name="place" value="school">
-      <div class="field">
-        <label for="campus-floor">Этаж <span class="opt">(если известно)</span></label>
-        <input id="campus-floor" name="school_floor" type="number" min="1" max="{{ SCHOOL_FLOOR_MAX }}">
+      <input type="hidden" name="school_floor" value="{{ floor }}">
+      <figure class="floor-plan">
+        {{ map_toolbar() }}
+        <div class="map-viewport" data-map-viewport data-zoom="1" tabindex="0" role="region"
+             aria-label="Прокручиваемая схема школьного этажа">
+          <svg class="virtual-floor" viewBox="{{ plan.frame }}" aria-labelledby="virtual-floor-title">
+            <title id="virtual-floor-title">Карта школьного корпуса, {{ floor }}-й этаж</title>
+            <g aria-hidden="true">
+              {% for block in plan.blocks %}<path class="map-shell" d="{{ block }}"/>{% endfor %}
+            </g>
+            {{ room_shapes(plan.rooms) }}
+          </svg>
+        </div>
+        <figcaption><span class="map-legend">Кабинеты и общие помещения · схема без масштаба</span></figcaption>
+      </figure>
+      {{ map_selection() }}
+      <div class="campus-actions">
+        <button class="btn" type="submit">{{ icon('pen') }} <span data-map-form-label>Написать про {{ floor }}-й этаж</span></button>
+        <a class="case-link" href="{{ url_for('discussions', area='school') }}">{{ icon('chat') }} Обсуждения школы</a>
       </div>
-      <div class="field">
-        <label for="campus-rooms">Кабинеты или помещения</label>
-        <input id="campus-rooms" name="room" type="text" maxlength="{{ SCHOOL_ROOMS_MAX }}"
-               placeholder="Номера через запятую" required>
-      </div>
-      <button class="btn" type="submit">{{ icon('pen') }} Продолжить к обращению</button>
+      {{ room_list(plan.rooms) }}
     </form>
   </section>
 </div>

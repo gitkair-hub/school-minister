@@ -405,14 +405,31 @@ class ModeratorTests(Base):
 
 
 class CommunityTests(Base):
-    def test_school_directory_prefills_locations_without_publishing_a_floor_plan(self):
-        campus = self.client.get("/campus").get_data(as_text=True)
-        self.assertIn('name="room" value="Библиотека"', campus)
-        self.assertIn('name="school_floor" value="1"', campus)
-        form = self.client.get("/", query_string={"place": "school", "school_floor": "2",
-                                                   "room": "201, 202"}).get_data(as_text=True)
+    def test_school_map_displays_the_selected_floor_and_its_rooms(self):
+        for floor, room, name in [(1, 133, "Библиотека"), (2, 201, "Информатика"), (3, 306, "Математика")]:
+            with self.subTest(floor=floor):
+                campus = self.client.get("/campus", query_string={"floor": floor}).get_data(as_text=True)
+                self.assertIn(f'href="/campus?floor={floor}" aria-current="true"', campus)
+                self.assertIn(f'Карта школьного корпуса, {floor}-й этаж', campus)
+                self.assertIn(f'name="school_floor" value="{floor}"', campus)
+                self.assertIn(f'data-map-zone="{room}"', campus)
+                self.assertIn(f'name="room" value="{room}"', campus)
+                self.assertIn(f'№ {room} · {name}', campus)
+                self.assertNotIn(f'data-map-zone="{201 if floor == 1 else 133}"', campus)
+        campus = self.client.get("/campus?floor=99").get_data(as_text=True)
+        self.assertIn('href="/campus?floor=1" aria-current="true"', campus)
+
+    def test_school_map_prefills_and_saves_multiple_rooms(self):
+        form = self.client.get("/", query_string={
+            "place": "school", "school_floor": "2", "room": ["201", "202", "201"],
+        }).get_data(as_text=True)
         self.assertIn('value="201, 202"', form)
+        self.assertIn('name="school_floor" type="number"', form)
         self.assertIn('value="2"', form)
+        legacy = self.client.get("/", query_string={
+            "place": "school", "school_floor": "1", "room": "Библиотека",
+        }).get_data(as_text=True)
+        self.assertIn('value="Библиотека"', legacy)
         result = self.send(self.client, place="school", school_floor="2", room="201, 202")
         self.assertEqual(result.status_code, 302)
         self.assertIn("2-й этаж · 201, 202", self.client.get(result.location).get_data(as_text=True))

@@ -110,14 +110,10 @@
   text-align: center;
 }
 .school-map figcaption { color: var(--muted); font-size: .8rem; }
-.school-directory { display: grid; gap: 1rem; margin-bottom: 1rem; }
-.school-directory .panel { min-width: 0; }
-.school-directory .panel p { margin-bottom: .65rem; }
-.school-directory h3 { margin: .9rem 0 .5rem; font-size: 1rem; }
-.school-library { margin-bottom: .6rem; }
-@media (min-width: 48rem) {
-  .school-directory { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
-}
+.school-floor-map { margin-bottom: 1rem; }
+.school-floor-map .map-viewport { max-height: min(66vh, 35rem); }
+.school-floor-map .map-room-number { font-size: 30px; }
+.school-floor-map .map-room-label { font-size: 13px; }
 .floor-levels { margin-bottom: 0; }
 .floor-plan { margin: 0 0 1.15rem; }
 .map-toolbar { display: flex; justify-content: flex-end; gap: .4rem; margin-bottom: .45rem; }

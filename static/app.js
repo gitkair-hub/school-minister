@@ -29,11 +29,13 @@ if (place) {
     schoolCategory.disabled = isDormitory;
     categoryChoice.required = !isDormitory;
     const destination = new URL(isDormitory ? map.dataset.dormitoryUrl : map.dataset.schoolUrl, location.href);
-    if (isDormitory && floor.value) destination.searchParams.set("floor", floor.value);
+    const selectedFloor = isDormitory ? floor.value : schoolFloor.value;
+    if (selectedFloor) destination.searchParams.set("floor", selectedFloor);
     map.href = destination;
   };
   place.addEventListener("change", sync);
   floor.addEventListener("change", sync);
+  schoolFloor.addEventListener("input", sync);
   sync();
 }
 
@@ -141,10 +143,12 @@ if (floorMap) {
     const frame = viewport.getBoundingClientRect();
     const box = room.getBoundingClientRect();
     viewport.scrollLeft += box.left + box.width / 2 - frame.left - frame.width / 2;
+    viewport.scrollTop += box.top + box.height / 2 - frame.top - frame.height / 2;
   }
 
   function setZoom(nextIndex) {
-    const center = (viewport.scrollLeft + viewport.clientWidth / 2) / viewport.scrollWidth;
+    const centerX = (viewport.scrollLeft + viewport.clientWidth / 2) / viewport.scrollWidth;
+    const centerY = (viewport.scrollTop + viewport.clientHeight / 2) / viewport.scrollHeight;
     zoomIndex = Math.max(0, Math.min(scales.length - 1, nextIndex));
     viewport.dataset.zoom = scales[zoomIndex];
     zoomReset.textContent = `${scales[zoomIndex] * 100}%`;
@@ -153,7 +157,8 @@ if (floorMap) {
     if (lastRoom && zoomIndex > 0) {
       centerRoom(lastRoom);
     } else {
-      viewport.scrollLeft = center * viewport.scrollWidth - viewport.clientWidth / 2;
+      viewport.scrollLeft = centerX * viewport.scrollWidth - viewport.clientWidth / 2;
+      viewport.scrollTop = centerY * viewport.scrollHeight - viewport.clientHeight / 2;
     }
   }
 

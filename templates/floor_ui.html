@@ -1,0 +1,60 @@
+{% from "icons.html" import icon %}
+
+{% macro floor_menu(endpoint, floors, floor) %}
+<section class="panel floor-map-building" aria-labelledby="floor-menu-title">
+  <h2 id="floor-menu-title">Выбрать этаж</h2>
+  <nav class="floor-levels" aria-labelledby="floor-menu-title">
+    {% for level in floors %}
+      <a class="floor-level" href="{{ url_for(endpoint, floor=level) }}"{% if floor == level %} aria-current="true"{% endif %}>
+        <strong>{{ level }}-й этаж</strong>
+        {{ icon('arrow') }}
+      </a>
+    {% endfor %}
+  </nav>
+</section>
+{% endmacro %}
+
+{% macro map_toolbar() %}
+<div class="map-toolbar" data-map-toolbar hidden role="group" aria-label="Масштаб карты">
+  <button type="button" data-map-action="out" aria-label="Уменьшить карту">−</button>
+  <button type="button" data-map-action="reset" aria-label="Вернуть исходный масштаб">100%</button>
+  <button type="button" data-map-action="in" aria-label="Приблизить карту">+</button>
+</div>
+{% endmacro %}
+
+{% macro map_selection() %}
+<div class="map-selected" data-map-summary hidden>
+  <div class="map-selection" data-map-selection role="status"></div>
+  <button class="link" type="button" data-map-clear>Снять выбор</button>
+</div>
+{% endmacro %}
+
+{% macro room_list(rooms) %}
+<section class="floor-commons" aria-labelledby="floor-commons-title">
+  <h3 id="floor-commons-title">Помещения на этаже</h3>
+  <ul class="floor-zones">
+    {% for number, room in rooms.items() %}
+      <li id="zone-{{ number }}">
+        <input type="checkbox" name="room" value="{{ number }}" id="room-{{ number }}">
+        <label for="room-{{ number }}">
+          <span class="zone-number">№ {{ number }}</span><span>{{ room.name }}</span>
+        </label>
+      </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endmacro %}
+
+{% macro room_shapes(rooms) %}
+{% for number, room in rooms.items() %}
+  <a class="map-zone" href="#zone-{{ number }}" data-map-zone="{{ number }}"
+     aria-label="{{ room.name }}, № {{ number }}">
+    <title>№ {{ number }} · {{ room.name }}</title>
+    <path d="{{ room.outline }}"/>
+    <text class="map-room-number" x="{{ room.x }}" y="{{ room.y - 4 }}" aria-hidden="true">{{ number }}</text>
+    {% if room.label %}
+      <text class="map-room-label" x="{{ room.x }}" y="{{ room.y + 13 }}" aria-hidden="true">{{ room.label }}</text>
+    {% endif %}
+  </a>
+{% endfor %}
+{% endmacro %}

@@ -11,6 +11,7 @@ import community
 import config
 import db
 import security
+from school_map import SCHOOL_FLOOR_PLANS
 import tickets
 
 DEVICE_COOKIE = "did"
@@ -157,8 +158,9 @@ def index():
                   "room": ", ".join(number for number in rooms if number in selected)}
     elif request.args.get("place") == "school":
         floor = tickets.school_floor(request.args.get("school_floor", ""))
+        rooms = dict.fromkeys(room.strip() for room in request.args.getlist("room") if room.strip())
         values = {"school_floor": str(floor) if floor else "",
-                  "room": request.args.get("room", "").strip()[:config.SCHOOL_ROOMS_MAX]}
+                  "room": ", ".join(rooms)[:config.SCHOOL_ROOMS_MAX]}
     if request.args.get("discussion") == "1":
         values["open_discussion"] = "1"
     return render_template("submit.html", values=values, errors={})
@@ -247,7 +249,10 @@ def dormitory_floor():
 def campus():
     if request.args.get("building") == "dormitory":
         return redirect(url_for("dormitory", floor=dormitory_floor()))
-    return render_template("campus.html")
+    floor = request.args.get("floor", 1, type=int)
+    if floor not in SCHOOL_FLOOR_PLANS:
+        floor = 1
+    return render_template("campus.html", floor=floor, floors=SCHOOL_FLOOR_PLANS, plan=SCHOOL_FLOOR_PLANS[floor])
 
 
 @app.get("/dormitory")

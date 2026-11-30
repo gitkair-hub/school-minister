@@ -1,3 +1,4 @@
+{% from "floor_ui.html" import room_shapes %}
 {% macro floor_drawing(floor, rooms) %}
   {# Координаты сняты с цветных планов. Линии выровнены по стенам, чтобы убрать перекос фотографии. #}
   {% if floor == 1 %}
@@ -45,16 +46,6 @@
       {% endif %}
     </g>
 
-    {% for number, room in rooms.items() %}
-      <a class="map-zone" href="#zone-{{ number }}" data-map-zone="{{ number }}"
-         aria-label="{{ room.name }}, № {{ number }}">
-        <title>№ {{ number }} · {{ room.name }}</title>
-        <path d="{{ room.outline }}"/>
-        <text class="map-room-number" x="{{ room.x }}" y="{{ room.y - 4 }}" aria-hidden="true">{{ number }}</text>
-        {% if room.label %}
-          <text class="map-room-label" x="{{ room.x }}" y="{{ room.y + 13 }}" aria-hidden="true">{{ room.label }}</text>
-        {% endif %}
-      </a>
-    {% endfor %}
+    {{ room_shapes(rooms) }}
   </svg>
 {% endmacro %}
