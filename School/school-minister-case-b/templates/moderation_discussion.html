@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "discussion_ui.html" import pages %}
+{% block title %}Проверка обсуждений{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<a class="case-link" href="{{ url_for('moderator') }}">← К закрытым обращениям</a>
+<div class="case-lead enter"><div class="tile-icon">{{ icon('shield') }}</div><h1>Проверка обсуждений</h1></div>
+<p class="lead">Публикуйте сообщения о проблемах и предложениях. Скрывайте записи с личными данными, номерами жилых комнат, оскорблениями или травлей.</p>
+{% for message in get_flashed_messages(category_filter=['moderation']) %}
+  <p class="alert alert-ok" role="status">{{ message }}</p>
+{% endfor %}
+
+<nav class="tabs" aria-label="Тип записи">
+  {% for value, label in [('posts', 'Темы'), ('comments', 'Комментарии')] %}
+    <a href="{{ url_for('moderate_discussions', kind=value, state=state) }}" {% if kind == value %}aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+<nav class="tabs" aria-label="Состояние проверки">
+  {% for value, label in COMMUNITY_STATES.items() %}
+    <a href="{{ url_for('moderate_discussions', kind=kind, state=value) }}" {% if state == value %}aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+
+<div class="discussion-list">
+  {% for item in items %}
+    <article class="panel">
+      <p class="discussion-meta">{{ COMMUNITY_STATES[item.state] }} · {{ item.created_at|dt }}</p>
+      {% if item.context %}<p class="prewrap note-inline"><strong>Тема:</strong> {{ item.context }}</p>{% endif %}
+      <p class="prewrap">{{ item.text }}</p>
+      <form class="campus-actions" method="post" action="{{ url_for('moderate_discussion_item', kind=kind, item_id=item.id) }}">
+        <input type="hidden" name="csrf" value="{{ csrf() }}">
+        <input type="hidden" name="current_state" value="{{ item.state }}">
+        {% if item.state != 'published' %}<button class="btn" type="submit" name="state" value="published">Опубликовать</button>{% endif %}
+        {% if item.state != 'hidden' %}<button class="btn btn-secondary" type="submit" name="state" value="hidden">Скрыть</button>{% endif %}
+      </form>
+    </article>
+  {% else %}
+    <p class="panel muted">В этой очереди пока нет записей.</p>
+  {% endfor %}
+</div>
+{{ pages('moderate_discussions', page, more, {'kind': kind, 'state': state}) }}
+{% endblock %}

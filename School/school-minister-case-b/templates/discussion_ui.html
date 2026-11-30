@@ -1,0 +1,9 @@
+{% macro pages(endpoint, page, more, filters) %}
+  {% if page > 1 or more %}
+    <nav class="tabs" aria-label="Страницы обсуждений">
+      {% if page > 1 %}<a href="{{ url_for(endpoint, page=page-1, **filters) }}">← Назад</a>{% endif %}
+      <span class="muted">Страница {{ page }}</span>
+      {% if more %}<a href="{{ url_for(endpoint, page=page+1, **filters) }}">Дальше →</a>{% endif %}
+    </nav>
+  {% endif %}
+{% endmacro %}

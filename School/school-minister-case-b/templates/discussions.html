@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "discussion_ui.html" import pages %}
+{% block title %}Обсуждения · НИШ Уральск{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<header class="community-intro enter">
+  <div class="case-lead"><div class="tile-icon">{{ icon('chat') }}</div><h1>Обсуждения</h1></div>
+  <p class="lead">Открытая лента учебного прототипа НИШ Уральска. Используйте вымышленные примеры. Читать и комментировать можно без регистрации, а записи появляются после проверки.</p>
+  <div class="campus-actions"><a class="btn" href="{{ url_for('index', place=area or None, discussion=1) }}">{{ icon('pen') }} Предложить обсуждение</a></div>
+</header>
+
+<nav class="tabs" aria-label="Место обсуждения">
+  {% for value, label in [('', 'Все'), ('school', 'Школа'), ('dormitory', 'Общежитие')] %}
+    <a href="{{ url_for('discussions', area=value or None) }}" {% if area == value %}aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+
+<div class="discussion-list">
+  {% for post in posts %}
+    <article class="panel reveal">
+      <div class="discussion-meta">
+        <span>{{ 'Общежитие' if post.in_dormitory else 'Школа' }}</span>
+        <span class="badge badge-{{ post.status }}">{{ STATUSES[post.status] }}</span>
+        <span>{{ post.published_at|dt }}</span>
+      </div>
+      <h2>{{ DORMITORY_TOPICS[post.dorm_topic] if post.in_dormitory else CATEGORIES[post.category] }}</h2>
+      <p class="prewrap">{{ post.public_text }}</p>
+      <a class="case-link" href="{{ url_for('discussion', post_id=post.id) }}">Читать и комментировать {{ icon('arrow') }}</a>
+    </article>
+  {% else %}
+    <p class="panel muted">В этом разделе пока нет опубликованных обсуждений.</p>
+  {% endfor %}
+</div>
+{{ pages('discussions', page, more, {'area': area or None}) }}
+{% endblock %}

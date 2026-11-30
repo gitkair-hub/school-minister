@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% from "campus_ui.html" import school_photo %}
+{% block main_class %}landing{% endblock %}
+{% block content %}
+<section class="portal-hero">
+  <div class="portal-intro">
+    <h1 class="enter">Что можно улучшить в школе?</h1>
+    <p class="lead enter">Сообщи о проблеме или предложи идею. По коду из квитанции ты сможешь увидеть статус и ответ модератора.</p>
+    <div class="portal-actions enter">
+      <a class="btn" href="#appeal-title">{{ icon('pen') }} Написать обращение</a>
+      <a class="case-link" href="{{ url_for('status') }}">{{ icon('search') }} Проверить статус</a>
+    </div>
+    <a class="case-link portal-map-link enter" href="{{ url_for('campus') }}">{{ icon('room') }} Карта НИШ Уральска</a>
+    <p class="campus-scope enter">Другие филиалы НИШ пока недоступны.</p>
+  </div>
+  {{ school_photo() }}
+</section>
+
+<div class="landing-grid">
+  <section class="panel form-panel reveal" aria-labelledby="appeal-title">
+    <div class="section-heading">
+      <div class="tile-icon">{{ icon('pen') }}</div>
+      <h2 id="appeal-title">Новое обращение</h2>
+    </div>
+
+    {% if limited %}
+      <div class="alert alert-error" role="alert">
+        Вы уже отправили 3 обращения за последний час. Следующее можно отправить через {{ limited }} мин. Ваш текст сохранён в форме ниже.
+      </div>
+    {% endif %}
+    {% if community_unavailable %}
+      <div class="alert alert-error" role="alert">
+        Сейчас нельзя отправить обращение по общежитию или предложить обсуждение. Ваш текст остался в форме. Обычное обращение по школе доступно.
+      </div>
+    {% endif %}
+
+    <form method="post" action="{{ url_for('submit') }}" class="stack" id="submit-form" data-pending="Отправляем…">
+      <input type="hidden" name="csrf" value="{{ csrf() }}">
+
+      <div class="field">
+        <label for="place">Где это произошло?</label>
+        <select name="place" id="place" data-place-select {% if errors.get('place') %}aria-invalid="true" aria-describedby="place-error"{% endif %}>
+          <option value="school">Школа</option>
+          <option value="dormitory" {% if values.get('place') == 'dormitory' %}selected{% endif %}>Общежитие</option>
+        </select>
+        <a class="case-link" data-place-map href="{{ url_for('dormitory', floor=values.get('floor') or None) if values.get('place') == 'dormitory' else url_for('campus') }}"
+           data-school-url="{{ url_for('campus') }}" data-dormitory-url="{{ url_for('dormitory') }}">{{ icon('room') }} Открыть карту</a>
+        {% if errors.get('place') %}<p class="field-error" id="place-error" role="alert">{{ errors.place }}</p>{% endif %}
+      </div>
+
+      <fieldset class="dormitory-fields" data-dormitory-fields>
+        <legend>Если обращение об общежитии</legend>
+        <div class="location-fields">
+          <div class="field">
+            <label for="floor">Этаж <span class="opt">(если известно)</span></label>
+            <select id="floor" name="floor" {% if errors.get('floor') %}aria-invalid="true" aria-describedby="floor-error"{% endif %}>
+              <option value="">Не указан</option>
+              {% for floor in DORMITORY_FLOORS %}<option value="{{ floor }}" {% if values.get('floor') == floor|string %}selected{% endif %}>{{ floor }}-й этаж</option>{% endfor %}
+            </select>
+            {% if errors.get('floor') %}<p class="field-error" id="floor-error" role="alert">{{ errors.floor }}</p>{% endif %}
+          </div>
+          <div class="field">
+            <label for="dorm-topic">Тема обращения</label>
+            <select id="dorm-topic" name="dorm_topic" {% if errors.get('dorm_topic') %}aria-invalid="true" aria-describedby="dorm-topic-error"{% endif %}>
+              {% for key, label in DORMITORY_TOPICS.items() %}<option value="{{ key }}" {% if values.get('dorm_topic', 'other') == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+            {% if errors.get('dorm_topic') %}<p class="field-error" id="dorm-topic-error" role="alert">{{ errors.dorm_topic }}</p>{% endif %}
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset class="school-category" data-school-category{% if errors.get('category') %} aria-describedby="category-error"{% endif %}>
+        <legend>О чём обращение</legend>
+        <div class="chips">
+          {% for key, title in CATEGORIES.items() %}
+            <label class="chip">
+              <input type="radio" name="category" value="{{ key }}" {% if values.get('category') == key %}checked{% endif %}>
+              <span>{{ icon(key) }}{{ title }}</span>
+            </label>
+          {% endfor %}
+        </div>
+        {% if errors.get('category') %}<p class="field-error" id="category-error" role="alert">{{ errors.category }}</p>{% endif %}
+      </fieldset>
+
+      <div class="field">
+        <label for="text">Что произошло или что вы предлагаете</label>
+        <textarea id="text" name="text" rows="5" maxlength="{{ TEXT_MAX }}" required data-counter="count"
+                  aria-describedby="text-count{% if errors.get('text') %} text-error{% endif %}"
+                  {% if errors.get('text') %}aria-invalid="true"{% endif %}>{{ values.get('text', '') }}</textarea>
+        {% if errors.get('text') %}<p class="field-error" id="text-error" role="alert">{{ errors.text }}</p>{% endif %}
+        <p class="hint count" id="text-count"><span id="count">{{ values.get('text', '')|length }}</span> из {{ TEXT_MAX }}</p>
+      </div>
+
+      <div class="field">
+        <label for="room"><span class="school-room-label">Кабинет</span><span class="dorm-room-label">Комнаты</span> <span class="opt">(если нужно)</span></label>
+        <input id="room" name="room" type="text" maxlength="{{ DORMITORY_ROOM_MAX }}"
+               data-school-max="{{ ROOM_MAX }}" data-dorm-max="{{ DORMITORY_ROOM_MAX }}"
+               placeholder="{{ 'Например, 19, 20' if values.get('place') == 'dormitory' else 'Например, 305' }}"
+               value="{{ values.get('room', '') }}" autocomplete="off"
+               {% if errors.get('room') %}aria-invalid="true" aria-describedby="room-error"{% endif %}>
+        {% if errors.get('room') %}<p class="field-error" id="room-error" role="alert">{{ errors.room }}</p>{% endif %}
+      </div>
+
+      <details class="submission-public" {% if values.get('open_discussion') or values.get('share_public') == '1' %}open{% endif %}>
+        <summary>Предложить тему для общего обсуждения</summary>
+        <div class="stack">
+          <label class="public-consent"><input type="checkbox" name="share_public" value="1" {% if values.get('share_public') == '1' %}checked{% endif %}> Разрешаю опубликовать отдельный текст после проверки</label>
+          <div class="field">
+            <label for="public-text">Текст для всех</label>
+            <textarea id="public-text" name="public_text" rows="3" maxlength="{{ PUBLIC_TEXT_MAX }}" aria-describedby="public-help{% if errors.get('public_text') %} public-error{% endif %}" {% if errors.get('public_text') %}aria-invalid="true"{% endif %}>{{ values.get('public_text', '') }}</textarea>
+            <p class="hint" id="public-help">До {{ PUBLIC_TEXT_MAX }} символов. Опишите общую проблему без имён, номеров комнат и контактов. Основное обращение и его код видны отдельно.</p>
+            {% if errors.get('public_text') %}<p class="field-error" id="public-error" role="alert">{{ errors.public_text }}</p>{% endif %}
+          </div>
+        </div>
+      </details>
+
+      <button class="btn" type="submit"><span data-button-label>Отправить обращение</span>{{ icon('send') }}</button>
+    </form>
+  </section>
+
+  <aside class="landing-aside" aria-label="Помощь с обращениями">
+    <section class="panel guide portal-guide reveal">
+      <div class="tile-icon">{{ icon('chat') }}</div>
+      <h2>Что обсуждают</h2>
+      <p>Посмотри опубликованные темы школы и общежития или предложи свою.</p>
+      <a class="btn btn-secondary" href="{{ url_for('discussions') }}">Открыть обсуждения{{ icon('arrow') }}</a>
+    </section>
+    <section class="privacy reveal">
+      <div class="tile-icon">{{ icon('shield') }}</div>
+      <div>
+        <h2>Берегите личные данные</h2>
+        <p>Для учебного прототипа используйте вымышленные примеры. Сохраните полученный код у себя.</p>
+      </div>
+    </section>
+  </aside>
+</div>
+{% endblock %}
