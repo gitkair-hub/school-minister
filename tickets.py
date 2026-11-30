@@ -2,12 +2,14 @@
 
 Здесь нет ничего про HTTP и страницы — только правила сервиса. Маршруты живут в app.py.
 """
+import re
 import secrets
 
 import community
 import config
 import db
 import security
+from school_map import SCHOOL_ROOM_FLOORS
 
 # Алфавит кода: без 0/O, 1/I/L — их легко перепутать при переписывании с экрана. Осталось 31 символ.
 ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
@@ -15,6 +17,9 @@ CODE_LEN = 8  # 31**8 ≈ 8.5 · 10^11 вариантов — код нельз�
 
 # Ученик на телефоне может случайно оставить русскую раскладку: А/В/Е/К/М/Н/Р/С/Т/Х выглядят как латинские.
 _CYRILLIC_TWINS = str.maketrans("АВЕКМНРСТХ", "ABEKMHPCTX")
+_SCHOOL_ROOM_NUMBER = re.compile(
+    r"(?:(?:кабинет|каб\.)\s*)?(?:№\s*)?([0-9]+(?:\s*/\s*[0-9]+)?)", re.IGNORECASE,
+)
 
 
 class Invalid(Exception):
@@ -55,6 +60,21 @@ def school_floor(raw: str):
     return None
 
 
+def school_room_error(rooms: str, floor: int | None) -> str | None:
+    for entry in rooms.split(","):
+        match = _SCHOOL_ROOM_NUMBER.fullmatch(entry.strip())
+        if match is None:
+            continue
+        number = "".join(match[1].split())
+        listed_floor = SCHOOL_ROOM_FLOORS.get(number)
+        if listed_floor is None:
+            label = f"Кабинета № {number}" if len(number) <= 16 else "Кабинета с таким номером"
+            return f"{label} нет на карте школы. Проверьте номер или укажите название помещения."
+        if floor is not None and floor != listed_floor:
+            return f"Кабинет № {number} указан на {listed_floor}-м этаже. Выберите этот этаж."
+    return None
+
+
 def clean_form(form):
     """Проверяет форму обращения. Возвращает (чистые данные, словарь ошибок)."""
     category = form.get("category", "")
@@ -79,6 +99,8 @@ def clean_form(form):
     room_limit = config.SCHOOL_ROOMS_MAX if is_school else config.DORMITORY_ROOMS_MAX
     if len(room) > room_limit or "\x00" in room or "\r" in room or "\n" in room:
         errors["room"] = f"Укажите помещения в одной строке до {room_limit} символов."
+    elif is_school and (message := school_room_error(room, floor)):
+        errors["room"] = message
     if floor is not None:
         room = f"{floor}-й этаж · {room}" if room else f"{floor}-й этаж"
     return {"category": category, "room": room or None, "text": text,

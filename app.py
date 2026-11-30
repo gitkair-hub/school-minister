@@ -255,6 +255,15 @@ def campus():
     return render_template("campus.html", floor=floor, floors=SCHOOL_FLOOR_PLANS, plan=SCHOOL_FLOOR_PLANS[floor])
 
 
+@app.get("/campus/plan/<int:floor>.svg")
+def school_plan_image(floor: int):
+    plan = SCHOOL_FLOOR_PLANS.get(floor)
+    if plan is None:
+        abort(404)
+    return app.response_class(render_template("school_plan.svg", floor=floor, plan=plan),
+                              mimetype="image/svg+xml")
+
+
 @app.get("/dormitory")
 def dormitory():
     floor = dormitory_floor()

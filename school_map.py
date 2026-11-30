@@ -98,7 +98,6 @@ SCHOOL_FLOOR_PLANS = {
             ("237", 75, 75, *PHYSICS),
             ("238", 150, 75, *PHYSICS),
             ("239", 225, 82, *MATH),
-            ("240", 307, 87, *MATH),
         ]),
         **diagonal_rooms((105, 253), 24, 84, [
             ("235", 67, 83, *PHYSICS),
@@ -129,6 +128,9 @@ SCHOOL_FLOOR_PLANS = {
             ("231", 76, 76, *KAZAKH),
             ("230", 152, 76, *KAZAKH),
         ], slope=-1),
+        **diagonal_rooms((366, 674), -101, 77, [
+            ("240", 206, 80, *MATH),
+        ], slope=-1),
         "214": room(399, 796, 506, 864, "Казахский язык", "Казахский"),
         "210": room(808, 796, 924, 864, *RUSSIAN),
         "209": room(924, 796, 1039, 864, *RUSSIAN),
@@ -145,7 +147,7 @@ SCHOOL_FLOOR_PLANS = {
         "M393 767H941V620L989 592H1174V870H393Z",
     ), corridors=(
         Corridor("M105 253L391 539V576L430 610", 48),
-        Corridor("M440 112L970 642L1017 595H1054V770", 48),
+        Corridor("M440 112L970 642L1006 606H1054V770", 48),
         Corridor("M684 356L320 720V770H1054", 48),
         Corridor("M655 327L624 358V770", 42),
     ), corridor_label=(724, 770, 0)),
@@ -156,4 +158,10 @@ SCHOOL_FLOOR_PLANS = {
         "306": room(504, 217, 804, 326, *MATH),
     }, blocks=("M18 18H922V223H810V332H18Z",),
        corridors=(Corridor("M22 178H920", 78),), corridor_label=(470, 178, 0)),
+}
+
+SCHOOL_ROOM_FLOORS = {
+    number: floor
+    for floor, floor_plan in SCHOOL_FLOOR_PLANS.items()
+    for number in floor_plan.rooms
 }

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "campus_ui.html" import buildings, school_photo %}
-{% from "floor_ui.html" import floor_menu, map_toolbar, map_selection, room_list, room_shapes %}
+{% from "floor_ui.html" import floor_menu, map_toolbar, map_selection, room_list %}
+{% from "school_drawing.html" import school_drawing %}
 {% block title %}Карта НИШ Уральска{% endblock %}
 {% block main_class %}wide{% endblock %}
 {% block content %}
@@ -9,7 +10,7 @@
   <p class="lead">Выберите этаж и отметьте кабинеты на схеме или в списке.</p>
 </header>
 {{ buildings('school') }}
-<div class="floor-map school-floor-map">
+<div class="floor-map school-floor-map" data-school-floor="{{ floor }}">
   {{ floor_menu('campus', floors, floor) }}
 
   <section class="panel floor-map-detail enter" aria-labelledby="floor-title" data-floor-map>
@@ -24,29 +25,15 @@
         {{ map_toolbar() }}
         <div class="map-viewport" data-map-viewport data-zoom="1" tabindex="0" role="region"
              aria-label="Прокручиваемая схема школьного этажа">
-          <svg class="virtual-floor" viewBox="{{ plan.frame }}" aria-labelledby="virtual-floor-title">
-            <title id="virtual-floor-title">Карта школьного корпуса, {{ floor }}-й этаж</title>
-            <g aria-hidden="true">
-              {% for block in plan.blocks %}<path class="map-shell" d="{{ block }}"/>{% endfor %}
-              <g class="school-corridors">
-                {% for corridor in plan.corridors %}
-                  <path class="school-corridor-edge" d="{{ corridor.path }}" stroke-width="{{ corridor.width + 7 }}"/>
-                {% endfor %}
-                {% for corridor in plan.corridors %}
-                  <path class="school-corridor-floor" d="{{ corridor.path }}" stroke-width="{{ corridor.width }}"/>
-                {% endfor %}
-              </g>
-              {% set x, y, angle = plan.corridor_label %}
-              <text class="map-corridor-label" x="{{ x }}" y="{{ y }}"
-                    transform="rotate({{ angle }} {{ x }} {{ y }})">Коридор</text>
-            </g>
-            {{ room_shapes(plan.rooms) }}
-          </svg>
+          {{ school_drawing(plan, floor) }}
         </div>
-        <figcaption class="school-map-key">
-          <span class="map-legend">Помещения</span>
-          <span class="map-legend map-legend-corridor">Коридоры</span>
-          <span>Схема без масштаба</span>
+        <figcaption>
+          <span class="school-map-key">
+            <span class="map-legend">Помещения</span>
+            <span class="map-legend map-legend-corridor">Коридоры</span>
+            <span>Схема без масштаба</span>
+          </span>
+          <a class="case-link" href="{{ url_for('school_plan_image', floor=floor) }}" target="_blank" rel="noopener">Изображение плана ↗</a>
         </figcaption>
       </figure>
       {{ map_selection() }}

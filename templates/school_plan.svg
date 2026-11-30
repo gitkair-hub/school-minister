@@ -1,0 +1,2 @@
+{%- from "school_drawing.html" import school_drawing -%}
+{{- school_drawing(plan, floor, true)|trim -}}

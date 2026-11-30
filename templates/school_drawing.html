@@ -1,0 +1,40 @@
+{% from "floor_ui.html" import room_shapes %}
+
+{% macro school_drawing(plan, floor, image=false) %}
+{% if image %}
+  {% set width = plan.frame.split()[2]|int + 48 %}
+  {% set height = plan.frame.split()[3]|int + 126 %}
+{% endif %}
+<svg class="virtual-floor" aria-labelledby="virtual-floor-title"
+     {% if image %}xmlns="http://www.w3.org/2000/svg" viewBox="-24 -82 {{ width }} {{ height }}"
+     font-family="system-ui, sans-serif" fill="#233529"{% else %}viewBox="{{ plan.frame }}"{% endif %}>
+  <title id="virtual-floor-title">Карта школьного корпуса, {{ floor }}-й этаж</title>
+  {% if image %}
+    <rect x="-24" y="-82" width="{{ width }}" height="{{ height }}" fill="#f4f7f3"/>
+    <text x="0" y="-38" font-size="30" font-weight="700">Карта НИШ Уральска · {{ floor }}-й этаж</text>
+    <text x="0" y="-12" font-size="17">Помещения и коридоры · схема без масштаба</text>
+  {% endif %}
+  <g aria-hidden="true">
+    {% for block in plan.blocks %}
+      <path class="map-shell" d="{{ block }}"
+            {% if image %}fill="#e9eee7" stroke="#849185" stroke-width="3" stroke-linejoin="round"{% endif %}/>
+    {% endfor %}
+    <g class="school-corridors"{% if image %} fill="none" stroke-linejoin="bevel"{% endif %}>
+      {% for corridor in plan.corridors %}
+        <path class="school-corridor-edge" d="{{ corridor.path }}" stroke-width="{{ corridor.width + 7 }}"
+              {% if image %}stroke="#849185"{% endif %}/>
+      {% endfor %}
+      {% for corridor in plan.corridors %}
+        <path class="school-corridor-floor" d="{{ corridor.path }}" stroke-width="{{ corridor.width }}"
+              {% if image %}stroke="#ffffff"{% endif %}/>
+      {% endfor %}
+    </g>
+    {% set x, y, angle = plan.corridor_label %}
+    <text class="map-corridor-label" x="{{ x }}" y="{{ y }}" transform="rotate({{ angle }} {{ x }} {{ y }})"
+          {% if image %}text-anchor="middle" dominant-baseline="middle" font-size="22" fill="#465b4a"{% endif %}>Коридор</text>
+  </g>
+  {% if image %}<g text-anchor="middle" dominant-baseline="middle">{% endif %}
+  {{ room_shapes(plan.rooms, image) }}
+  {% if image %}</g>{% endif %}
+</svg>
+{% endmacro %}

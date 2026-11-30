@@ -45,16 +45,22 @@
 </section>
 {% endmacro %}
 
-{% macro room_shapes(rooms) %}
+{% macro room_shapes(rooms, image=false) %}
 {% for number, room in rooms.items() %}
-  <a class="map-zone" href="#zone-{{ number }}" data-map-zone="{{ number }}"
-     aria-label="{{ room.name }}, № {{ number }}">
+  {% if image %}
+    <g>
+  {% else %}
+    <a class="map-zone" href="#zone-{{ number }}" data-map-zone="{{ number }}"
+       aria-label="{{ room.name }}, № {{ number }}">
+  {% endif %}
     <title>№ {{ number }} · {{ room.name }}</title>
-    <path d="{{ room.outline }}"/>
-    <text class="map-room-number" x="{{ room.x }}" y="{{ room.y - 4 }}" aria-hidden="true">{{ number }}</text>
+    <path d="{{ room.outline }}"{% if image %} fill="#dbe8dc" stroke="#637467" stroke-width="2.5"{% endif %}/>
+    <text class="map-room-number" x="{{ room.x }}" y="{{ room.y - 4 }}"
+          {% if image %}font-size="30" font-weight="750"{% else %}aria-hidden="true"{% endif %}>{{ number }}</text>
     {% if room.label %}
-      <text class="map-room-label" x="{{ room.x }}" y="{{ room.y + 13 }}" aria-hidden="true">{{ room.label }}</text>
+      <text class="map-room-label" x="{{ room.x }}" y="{{ room.y + 13 }}"
+            {% if image %}font-size="13" font-weight="650"{% else %}aria-hidden="true"{% endif %}>{{ room.label }}</text>
     {% endif %}
-  </a>
+  {% if image %}</g>{% else %}</a>{% endif %}
 {% endfor %}
 {% endmacro %}

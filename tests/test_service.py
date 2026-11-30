@@ -7,6 +7,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import xml.etree.ElementTree as ET
 from unittest import mock
 
 # --- окружение должно быть настроено ДО импорта приложения ---
@@ -82,7 +83,7 @@ class Base(unittest.TestCase):
             conn.close()
 
     def send(self, client, n=1, **over):
-        data = {"category": "tech", "text": "Сломан стул", "room": "12"}
+        data = {"category": "tech", "text": "Сломан стул", "room": "305"}
         data.update(over)
         return [self.post(client, "/", **data) for _ in range(n)][-1]
 
@@ -118,7 +119,7 @@ class SubmitTests(Base):
             row = conn.execute("SELECT * FROM tickets").fetchone()
         finally:
             conn.close()
-        self.assertEqual((row["status"], row["room"], row["version"]), ("new", "12", 1))
+        self.assertEqual((row["status"], row["room"], row["version"]), ("new", "305", 1))
         self.assertIn(row["code"], html)
         self.assertNotIn(row["code"], location)
 
@@ -420,6 +421,36 @@ class CommunityTests(Base):
                 self.assertNotIn(f'data-map-zone="{201 if floor == 1 else 133}"', campus)
         campus = self.client.get("/campus?floor=99").get_data(as_text=True)
         self.assertIn('href="/campus?floor=1" aria-current="true"', campus)
+
+    def test_school_floor_image_links_open_standalone_svg(self):
+        namespace = {"svg": "http://www.w3.org/2000/svg"}
+        for floor, number in [(1, "133"), (2, "201"), (3, "306")]:
+            with self.subTest(floor=floor):
+                image_url = f"/campus/plan/{floor}.svg"
+                html = self.client.get(f"/campus?floor={floor}").get_data(as_text=True)
+                self.assertIn(f'href="{image_url}" target="_blank"', html)
+                image = self.client.get(image_url)
+                self.assertEqual(image.status_code, 200)
+                self.assertEqual(image.mimetype, "image/svg+xml")
+                svg = ET.fromstring(image.data)
+                self.assertIn(f"{floor}-й этаж", svg.find("svg:title", namespace).text)
+                self.assertIn(number, [element.text for element in svg.findall(".//svg:text", namespace)])
+        self.assertEqual(self.client.get("/campus/plan/99.svg").status_code, 404)
+
+    def test_school_form_reports_missing_rooms_and_wrong_floor(self):
+        missing = self.send(self.client, place="school", school_floor="2", room="201, № 999")
+        self.assertEqual(missing.status_code, 400)
+        html = missing.get_data(as_text=True)
+        self.assertIn("Кабинета № 999 нет на карте школы.", html)
+        self.assertIn('value="201, № 999"', html)
+        no_floor = self.send(self.client, place="school", room="кабинет 308")
+        self.assertEqual(no_floor.status_code, 400)
+        self.assertIn("Кабинета № 308 нет на карте школы.", no_floor.get_data(as_text=True))
+        wrong_floor = self.send(self.client, place="school", school_floor="2", room="каб. 133")
+        self.assertEqual(wrong_floor.status_code, 400)
+        self.assertIn("Кабинет № 133 указан на 1-м этаже.", wrong_floor.get_data(as_text=True))
+        self.assertEqual(self.count(), 0)
+        self.assertEqual(self.send(self.client, place="school", room="136/1, Библиотека").status_code, 302)
 
     def test_school_map_prefills_and_saves_multiple_rooms(self):
         form = self.client.get("/", query_string={
