@@ -110,3 +110,43 @@ if ("IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: re
   }, { threshold: 0.2 });
   document.querySelectorAll(".reveal").forEach((item) => observer.observe(item));
 }
+
+const floorPicker = document.querySelector("[data-floor-picker]");
+if (floorPicker) {
+  const viewport = floorPicker.querySelector("[data-floor-viewport]");
+  const controls = floorPicker.querySelector("[data-floor-controls]");
+  const smaller = floorPicker.querySelector("[data-floor-smaller]");
+  const larger = floorPicker.querySelector("[data-floor-larger]");
+  const scaleButton = floorPicker.querySelector("[data-floor-scale]");
+  const selection = floorPicker.querySelector("[data-floor-selection]");
+  const status = floorPicker.querySelector("[data-floor-status]");
+  const rooms = [...floorPicker.querySelectorAll('input[name="room"]')];
+
+  function setScale(scale) {
+    viewport.dataset.scale = scale;
+    scaleButton.textContent = `${scale}%`;
+    smaller.disabled = scale === 100;
+    larger.disabled = scale === 200;
+  }
+
+  function showSelection() {
+    const chosen = rooms.filter((room) => room.checked).map((room) => room.value);
+    selection.hidden = chosen.length === 0;
+    status.textContent = chosen.length ? `Выбрано (${chosen.length}) · № ${chosen.join(", ")}` : "";
+  }
+
+  smaller.addEventListener("click", () => setScale(Number(viewport.dataset.scale) - 50));
+  larger.addEventListener("click", () => setScale(Number(viewport.dataset.scale) + 50));
+  scaleButton.addEventListener("click", () => setScale(100));
+  floorPicker.addEventListener("change", showSelection);
+  floorPicker.addEventListener("reset", () => {
+    requestAnimationFrame(() => {
+      showSelection();
+      rooms[0]?.focus();
+    });
+  });
+  window.addEventListener("pageshow", showSelection);
+  setScale(100);
+  controls.hidden = false;
+  showSelection();
+}

@@ -27,22 +27,33 @@
       <div class="tile-icon" aria-hidden="true">{{ floor }}</div>
       <h2 id="floor-title">{{ floor }}-й этаж</h2>
     </div>
-    <form method="get" action="{{ url_for('index', _anchor='appeal-title') }}">
+    <form method="get" action="{{ url_for('index', _anchor='appeal-title') }}" data-floor-picker>
       <input type="hidden" name="place" value="dormitory">
       <input type="hidden" name="floor" value="{{ floor }}">
       <figure class="floor-diagram">
-        <ul class="floor-zones" aria-label="Общие зоны выбранного этажа">
-          {% for number, zone in zones %}
-            <li class="enter">
-              <label class="floor-choice">
-                <input type="checkbox" name="room" value="{{ number }}">
-                <span class="zone-number">№ {{ number }}</span><span>{{ zone }}</span>
-              </label>
-            </li>
-          {% endfor %}
-        </ul>
+        <div class="floor-controls" data-floor-controls hidden role="group" aria-label="Масштаб схемы">
+          <button class="icon-control" type="button" data-floor-smaller aria-label="Уменьшить схему">−</button>
+          <button class="icon-control" type="button" data-floor-scale aria-label="Вернуть исходный масштаб">100%</button>
+          <button class="icon-control" type="button" data-floor-larger aria-label="Приблизить схему">+</button>
+        </div>
+        <div class="floor-viewport" data-floor-viewport data-scale="100" tabindex="0" role="region" aria-label="Схема общих помещений">
+          <ul class="floor-zones" aria-label="Общие зоны выбранного этажа">
+            {% for number, zone in zones %}
+              <li class="enter">
+                <label class="floor-choice">
+                  <input type="checkbox" name="room" value="{{ number }}">
+                  <span class="zone-number">№ {{ number }}</span><span>{{ zone }}</span>
+                </label>
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
         <figcaption>Условная 2D-схема общих зон без масштаба.</figcaption>
       </figure>
+      <div class="floor-selection" data-floor-selection hidden>
+        <p data-floor-status role="status"></p>
+        <button class="link" type="reset">Снять выбор</button>
+      </div>
       <div class="campus-actions">
         <button class="btn" type="submit">{{ icon('pen') }} Продолжить к обращению</button>
         <a class="case-link" href="{{ url_for('discussions', area='dormitory') }}">{{ icon('chat') }} Обсуждения общежития</a>
