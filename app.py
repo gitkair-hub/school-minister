@@ -53,7 +53,7 @@ def inject_globals():
         "NEXT_STATUSES": config.NEXT_STATUSES,
         "STATUS_HINTS": config.STATUS_HINTS,
         "TEXT_MAX": config.TEXT_MAX,
-        "ROOM_MAX": config.ROOM_MAX,
+        "DORMITORY_ROOMS_MAX": config.DORMITORY_ROOMS_MAX,
         "SCHOOL_ROOMS_MAX": config.SCHOOL_ROOMS_MAX,
         "SCHOOL_FLOOR_MAX": config.SCHOOL_FLOOR_MAX,
         "PUBLIC_TEXT_MAX": config.PUBLIC_TEXT_MAX,
@@ -152,7 +152,7 @@ def index():
     if request.args.get("place") == "dormitory":
         floor = request.args.get("floor", type=int)
         selected = set(request.args.getlist("room"))
-        rooms = (str(number) for number, _ in config.DORMITORY_FLOORS.get(floor, ()))
+        rooms = (str(number) for number in config.FLOOR_ROOMS.get(floor, ()))
         values = {"place": "dormitory", "floor": str(floor) if floor in config.DORMITORY_FLOORS else "",
                   "room": ", ".join(number for number in rooms if number in selected)}
     elif request.args.get("place") == "school":
@@ -253,7 +253,7 @@ def campus():
 @app.get("/dormitory")
 def dormitory():
     floor = dormitory_floor()
-    return render_template("dormitory.html", floor=floor, zones=config.DORMITORY_FLOORS[floor])
+    return render_template("dormitory.html", floor=floor, rooms=config.FLOOR_ROOMS[floor])
 
 
 def community_connection():

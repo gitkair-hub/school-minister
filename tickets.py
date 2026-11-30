@@ -76,7 +76,7 @@ def clean_form(form):
     floor = school_floor(raw_floor)
     if raw_floor and floor is None:
         errors["school_floor"] = "Введите номер этажа."
-    room_limit = config.SCHOOL_ROOMS_MAX if is_school else config.ROOM_MAX
+    room_limit = config.SCHOOL_ROOMS_MAX if is_school else config.DORMITORY_ROOMS_MAX
     if len(room) > room_limit or "\x00" in room or "\r" in room or "\n" in room:
         errors["room"] = f"Укажите помещения в одной строке до {room_limit} символов."
     if floor is not None:

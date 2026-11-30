@@ -1,0 +1,60 @@
+{% macro floor_drawing(floor, rooms) %}
+  {# Координаты сняты с цветных планов. Линии выровнены по стенам, чтобы убрать перекос фотографии. #}
+  {% if floor == 1 %}
+    {% set frame = '352 179 860 381' %}
+  {% elif floor == 2 %}
+    {% set frame = '234 211 942 366' %}
+  {% else %}
+    {% set frame = '190 155 954 428' %}
+  {% endif %}
+
+  <svg class="virtual-floor" viewBox="{{ frame }}" aria-labelledby="virtual-floor-title">
+    <title id="virtual-floor-title">Виртуальная карта общежития, {{ floor }}-й этаж</title>
+    <g aria-hidden="true">
+      {% if floor == 1 %}
+        <path class="map-shell" d="M384 210H1179V521H728V538H701V521H485V536H459V521H384Z"/>
+        <path class="map-corridor" d="M389 296H681V214H729V352H992V335H1130V316H1175V389H1128V393H993V380H729V517H701V477H674V418H641V339H490V461H459V402H389Z"/>
+        <path class="map-divider" d="M389 296H424M448 296H496V214M456 214V253H474M546 214V296H522M598 214V296H623M649 296H678
+          M389 347H442V398H389M441 402H459M490 334H550V400M550 399H581V418H690M580 334H652M671 334V374H642M614 474H673V518
+          M732 214V352M797 214V312M862 214V314M925 214V313M992 214V351
+          M739 312H789V352M809 351V312H852M874 312H916V350M937 350V312H979
+          M732 380V517M797 418V517M862 418V517M926 418V517M992 380V517
+          M739 418H788V383M809 383V418H852M874 418H917V383M937 383V418H983
+          M1048 214V291H1016V334M1105 214V312H1073V335M1130 335V298H1175M1049 393V518M1126 393V518"/>
+        <text class="map-corridor-label" x="857" y="366">Коридор</text>
+      {% elif floor == 2 %}
+        <path class="map-shell" d="M270 240H1141V538H664V551H599V538H270Z"/>
+        <path class="map-corridor" d="M274 316H452V369H599V244H663V371H1141V419H1001V534H944V405H663V535H599V406H452V414H394V440H274Z"/>
+        <path class="map-divider" d="M354 244V315H275M392 244V325M452 244V373M527 244V338M599 244V368
+          M460 338H520V370M534 370V338H591M664 244V373M737 245V338M807 246V338M874 246V338M943 248V371M1007 248V371
+          M672 338H728V371M747 371V338H799M816 338H865V371M883 371V338H935
+          M326 440V534M394 416V534M453 414V534M527 441V534M599 406V534M664 406V534
+          M735 441V534M806 441V534M874 441V534M944 405V534M1085 419V534
+          M462 441H519V409M535 409V441H592M672 441H727V409M745 409V441H798M815 441H866V409M883 409V441H935"/>
+        <text class="map-corridor-label" x="631" y="390">Рекреация</text>
+      {% else %}
+        <path class="map-shell" d="M225 190H1110V553H225Z"/>
+        <path class="map-corridor" d="M230 293H395V342H546V193H611V347H897V334H1106V395H899V549H830V382H611V549H546V382H395V407H341V435H230Z"/>
+        <path class="map-divider" d="M303 194V291H230M341 194V289M396 194V343M475 194V308M545 194V343
+          M405 308H464V344M484 344V308H537M611 194V347M685 194V303M756 194V303M824 194V303M899 194V334M963 194V334
+          M620 303H675V347M694 347V303H748M765 303H816V347M834 347V303H889
+          M288 435V549M341 407V549M395 407V549M474 433V549M546 382V549M611 382V549
+          M685 430V549M758 430V549M830 382V549M1050 395V549
+          M404 433H465V385M483 385V433H536M620 430H676V385M694 385V430H750M766 430H821V385"/>
+        <text class="map-corridor-label" x="578" y="361">Рекреация</text>
+      {% endif %}
+    </g>
+
+    {% for number, room in rooms.items() %}
+      <a class="map-zone" href="#zone-{{ number }}" data-map-zone="{{ number }}"
+         aria-label="{{ room.name }}, № {{ number }}">
+        <title>№ {{ number }} · {{ room.name }}</title>
+        <path d="{{ room.outline }}"/>
+        <text class="map-room-number" x="{{ room.x }}" y="{{ room.y - 4 }}" aria-hidden="true">{{ number }}</text>
+        {% if room.label %}
+          <text class="map-room-label" x="{{ room.x }}" y="{{ room.y + 13 }}" aria-hidden="true">{{ room.label }}</text>
+        {% endif %}
+      </a>
+    {% endfor %}
+  </svg>
+{% endmacro %}

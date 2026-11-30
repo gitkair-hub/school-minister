@@ -498,7 +498,7 @@ legend, label { display: block; font-weight: 650; margin-bottom: .42rem; }
   .landing-grid { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: clamp(1rem, 2vw, 1.4rem); }
   .stack > .btn { width: fit-content; }
   .pass-actions .btn { flex: 0 1 auto; }
-  .floor-map { grid-template-columns: minmax(11rem, .65fr) minmax(0, 1.65fr); align-items: start; }
+  .floor-map { grid-template-columns: minmax(11rem, .45fr) minmax(0, 1.65fr); align-items: start; }
   .location-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (min-width: 60rem) {

@@ -9,6 +9,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from dormitory_map import FLOOR_ROOMS
+
 BASE_DIR = Path(__file__).resolve().parent
 # Локальные настройки из файла .env (он в .gitignore). Уже заданные переменные окружения он не перезаписывает.
 load_dotenv(BASE_DIR / ".env", override=False)
@@ -28,11 +30,7 @@ CATEGORIES = {
     "idea": "Идея",
     "other": "Другое",
 }
-DORMITORY_FLOORS = {
-    1: ((3, "Прачечная"), (11, "Кулинарная студия"), (14, "Комната для занятий шитьём")),
-    2: ((32, "Комната отдыха"), (33, "Комната для самоподготовки")),
-    3: ((51, "Комната отдыха"), (52, "Комната для самоподготовки")),
-}
+DORMITORY_FLOORS = tuple(FLOOR_ROOMS)
 DORMITORY_TOPICS = {
     "maintenance": "Ремонт и быт",
     "water": "Вода и отопление",
@@ -71,7 +69,7 @@ STATUS_HINTS = {
 
 # ---------- Ограничения на длину ----------
 TEXT_MAX = 1000
-ROOM_MAX = 20
+DORMITORY_ROOMS_MAX = 80
 SCHOOL_ROOMS_MAX = 80
 SCHOOL_FLOOR_MAX = 99
 REPLY_MAX = 2000

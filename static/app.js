@@ -115,42 +115,98 @@ if ("IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: re
   document.querySelectorAll(".reveal").forEach((item) => observer.observe(item));
 }
 
-const floorPicker = document.querySelector("[data-floor-picker]");
-if (floorPicker) {
-  const viewport = floorPicker.querySelector("[data-floor-viewport]");
-  const controls = floorPicker.querySelector("[data-floor-controls]");
-  const smaller = floorPicker.querySelector("[data-floor-smaller]");
-  const larger = floorPicker.querySelector("[data-floor-larger]");
-  const scaleButton = floorPicker.querySelector("[data-floor-scale]");
-  const selection = floorPicker.querySelector("[data-floor-selection]");
-  const status = floorPicker.querySelector("[data-floor-status]");
-  const rooms = [...floorPicker.querySelectorAll('input[name="room"]')];
+const floorMap = document.querySelector("[data-floor-map]");
+if (floorMap) {
+  const form = floorMap.querySelector("[data-map-form]");
+  const toolbar = floorMap.querySelector("[data-map-toolbar]");
+  const viewport = floorMap.querySelector("[data-map-viewport]");
+  const summary = floorMap.querySelector("[data-map-summary]");
+  const selection = floorMap.querySelector("[data-map-selection]");
+  const clear = floorMap.querySelector("[data-map-clear]");
+  const formButton = form.querySelector('button[type="submit"]');
+  const formLabel = formButton.querySelector("[data-map-form-label]");
+  const initialLabel = formLabel.textContent;
+  const zones = [...viewport.querySelectorAll("[data-map-zone]")];
+  const choices = new Map(
+    [...form.querySelectorAll('input[name="room"]')].map((input) => [input.value, input]),
+  );
+  const zoomOut = toolbar.querySelector('[data-map-action="out"]');
+  const zoomReset = toolbar.querySelector('[data-map-action="reset"]');
+  const zoomIn = toolbar.querySelector('[data-map-action="in"]');
+  const scales = [1, 1.5, 2, 3];
+  let zoomIndex = 0;
+  let lastRoom = null;
 
-  function setScale(scale) {
-    viewport.dataset.scale = scale;
-    scaleButton.textContent = `${scale}%`;
-    smaller.disabled = scale === 100;
-    larger.disabled = scale === 200;
+  function centerRoom(room) {
+    const frame = viewport.getBoundingClientRect();
+    const box = room.getBoundingClientRect();
+    viewport.scrollLeft += box.left + box.width / 2 - frame.left - frame.width / 2;
   }
 
-  function showSelection() {
-    const chosen = rooms.filter((room) => room.checked).map((room) => room.value);
-    selection.hidden = chosen.length === 0;
-    status.textContent = chosen.length ? `Выбрано (${chosen.length}) · № ${chosen.join(", ")}` : "";
+  function setZoom(nextIndex) {
+    const center = (viewport.scrollLeft + viewport.clientWidth / 2) / viewport.scrollWidth;
+    zoomIndex = Math.max(0, Math.min(scales.length - 1, nextIndex));
+    viewport.dataset.zoom = scales[zoomIndex];
+    zoomReset.textContent = `${scales[zoomIndex] * 100}%`;
+    zoomOut.disabled = zoomIndex === 0;
+    zoomIn.disabled = zoomIndex === scales.length - 1;
+    if (lastRoom && zoomIndex > 0) {
+      centerRoom(lastRoom);
+    } else {
+      viewport.scrollLeft = center * viewport.scrollWidth - viewport.clientWidth / 2;
+    }
   }
 
-  smaller.addEventListener("click", () => setScale(Number(viewport.dataset.scale) - 50));
-  larger.addEventListener("click", () => setScale(Number(viewport.dataset.scale) + 50));
-  scaleButton.addEventListener("click", () => setScale(100));
-  floorPicker.addEventListener("change", showSelection);
-  floorPicker.addEventListener("reset", () => {
-    requestAnimationFrame(() => {
-      showSelection();
-      rooms[0]?.focus();
-    });
+  function renderSelection() {
+    const numbers = [];
+    for (const zone of zones) {
+      const number = zone.dataset.mapZone;
+      const selected = choices.get(number).checked;
+      zone.setAttribute("aria-pressed", String(selected));
+      if (selected) numbers.push(number);
+    }
+    summary.hidden = numbers.length === 0;
+    selection.textContent = numbers.length ? `Выбрано (${numbers.length}): ${numbers.join(", ")}` : "";
+    formLabel.textContent = numbers.length ? "Написать про выбранные помещения" : initialLabel;
+  }
+
+  form.addEventListener("change", (event) => {
+    const input = event.target;
+    if (input.checked) {
+      lastRoom = zones.find((zone) => zone.dataset.mapZone === input.value);
+      if (zoomIndex > 0) centerRoom(lastRoom);
+    } else if (lastRoom?.dataset.mapZone === input.value) {
+      lastRoom = null;
+    }
+    renderSelection();
   });
-  window.addEventListener("pageshow", showSelection);
-  setScale(100);
-  controls.hidden = false;
-  showSelection();
+
+  for (const zone of zones) {
+    zone.setAttribute("role", "button");
+    const input = choices.get(zone.dataset.mapZone);
+    zone.addEventListener("click", (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      input.click();
+    });
+    zone.addEventListener("keydown", (event) => {
+      if (event.key !== " ") return;
+      event.preventDefault();
+      if (!event.repeat) input.click();
+    });
+  }
+
+  clear.addEventListener("click", () => {
+    for (const input of choices.values()) input.checked = false;
+    lastRoom = null;
+    renderSelection();
+    formButton.focus();
+  });
+  zoomOut.addEventListener("click", () => setZoom(zoomIndex - 1));
+  zoomReset.addEventListener("click", () => setZoom(0));
+  zoomIn.addEventListener("click", () => setZoom(zoomIndex + 1));
+  window.addEventListener("pageshow", renderSelection);
+  setZoom(0);
+  toolbar.hidden = false;
+  renderSelection();
 }

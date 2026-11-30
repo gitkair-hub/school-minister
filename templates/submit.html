@@ -100,9 +100,9 @@
       </div>
       <div class="field">
         <label for="room">Кабинеты или помещения <span class="opt">(если нужно)</span></label>
-        <input id="room" name="room" type="text" maxlength="{{ ROOM_MAX if values.get('place') == 'dormitory' else SCHOOL_ROOMS_MAX }}"
+        <input id="room" name="room" type="text" maxlength="{{ DORMITORY_ROOMS_MAX if values.get('place') == 'dormitory' else SCHOOL_ROOMS_MAX }}"
                placeholder="Номера через запятую или название" value="{{ values.get('room', '') }}" autocomplete="off"
-               data-school-max="{{ SCHOOL_ROOMS_MAX }}" data-dormitory-max="{{ ROOM_MAX }}"
+               data-school-max="{{ SCHOOL_ROOMS_MAX }}" data-dormitory-max="{{ DORMITORY_ROOMS_MAX }}"
                {% if errors.get('room') %}aria-invalid="true" aria-describedby="room-error"{% endif %}>
         {% if errors.get('room') %}<p class="field-error" id="room-error" role="alert">{{ errors.room }}</p>{% endif %}
       </div>

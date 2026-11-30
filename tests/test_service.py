@@ -427,24 +427,39 @@ class CommunityTests(Base):
         self.assertEqual(floor.request.path, "/dormitory")
         floor = floor.get_data(as_text=True)
         self.assertIn('href="/dormitory?floor=3" aria-current="true"', floor)
-        self.assertIn('class="floor-diagram"', floor)
+        self.assertIn('class="floor-plan"', floor)
         self.assertIn("Комната для самоподготовки", floor)
         self.assertIn('action="/#appeal-title"', floor)
         self.assertIn('name="floor" value="3"', floor)
         invalid = self.client.get("/campus?building=dormitory&floor=99")
         self.assertEqual(invalid.location, "/dormitory?floor=1")
 
+    def test_dormitory_map_has_a_diagram_and_photo_on_every_floor(self):
+        for level, rooms in config.FLOOR_ROOMS.items():
+            with self.subTest(floor=level):
+                photo_url = f"/static/dormitory/floor-{level}.png"
+                page = self.client.get(f"/dormitory?floor={level}").get_data(as_text=True)
+                self.assertIn(f'href="{photo_url}" target="_blank"', page)
+                self.assertIn(f"Виртуальная карта общежития, {level}-й этаж", page)
+                for number in rooms:
+                    self.assertIn(f'data-map-zone="{number}"', page)
+                    self.assertIn(f'name="room" value="{number}"', page)
+                with self.client.get(photo_url) as photo:
+                    self.assertEqual(photo.status_code, 200)
+                    self.assertEqual(photo.mimetype, "image/png")
+
     def test_dormitory_map_prefills_multiple_selected_rooms(self):
-        page = self.client.get("/dormitory?floor=2").get_data(as_text=True)
-        self.assertIn('name="room" value="32"', page)
-        self.assertIn('name="room" value="33"', page)
-        form = self.client.get("/?place=dormitory&floor=2&room=33&room=32&room=32&room=52").get_data(as_text=True)
-        self.assertIn('value="32, 33"', form)
-        result = self.post(self.client, "/", place="dormitory", floor="2", room="32, 33",
-                           text="Замечание по двум помещениям.")
+        rooms = [str(number) for number in config.FLOOR_ROOMS[2]]
+        expected = ", ".join(rooms)
+        form = self.client.get("/", query_string={
+            "place": "dormitory", "floor": 2, "room": [*reversed(rooms), "19", "52"],
+        }).get_data(as_text=True)
+        self.assertIn(f'value="{expected}"', form)
+        result = self.post(self.client, "/", place="dormitory", floor="2", room=expected,
+                           text="Замечание по помещениям этажа.")
         self.assertEqual(result.status_code, 302)
         receipt = self.client.get(result.location).get_data(as_text=True)
-        self.assertIn("<dt>Помещения</dt><dd>32, 33</dd>", receipt)
+        self.assertIn(f"<dt>Помещения</dt><dd>{expected}</dd>", receipt)
 
     def latest_discussion(self):
         conn = db.connect()
