@@ -79,11 +79,16 @@
     <h2>Ваше обращение</h2>
     <dl class="facts">
       <div><dt>Категория</dt><dd>{{ CATEGORIES[ticket.category] }}</dd></div>
-      {% if ticket.room %}<div><dt>Кабинет</dt><dd>{{ ticket.room }}</dd></div>{% endif %}
+      {% if ticket.dorm_topic %}<div><dt>Место</dt><dd>Общежитие{% if ticket.dorm_floor %}, {{ ticket.dorm_floor }}-й этаж{% endif %} · {{ DORMITORY_TOPICS[ticket.dorm_topic] }}</dd></div>{% endif %}
+      {% if ticket.room %}<div><dt>{{ 'Комната' if ticket.dorm_topic else 'Кабинет' }}</dt><dd>{{ ticket.room }}</dd></div>{% endif %}
       <div><dt>Отправлено</dt><dd>{{ ticket.created_at|dt }}</dd></div>
       <div><dt>Обновлено</dt><dd>{{ ticket.updated_at|dt }}</dd></div>
     </dl>
     <p class="prewrap quote">{{ ticket.text }}</p>
+    {% if ticket.discussion_state %}
+      <p><strong>Общее обсуждение:</strong> {{ COMMUNITY_STATES[ticket.discussion_state] }}.</p>
+      {% if ticket.discussion_state == 'published' %}<a class="case-link" href="{{ url_for('discussion', post_id=ticket.discussion_id) }}">Открыть обсуждение {{ icon('arrow') }}</a>{% endif %}
+    {% endif %}
   </section>
 
   <p><a class="case-link" href="{{ url_for('status') }}">{{ icon('search') }} {{ 'Проверить статус по коду' if receipt_url else 'Проверить другой код' }}</a></p>

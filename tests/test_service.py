@@ -404,6 +404,133 @@ class ModeratorTests(Base):
         self.assertEqual(r.status_code, 400)
 
 
+class CommunityTests(Base):
+    def test_campus_links_to_the_school_and_dormitory_diagrams(self):
+        start = self.client.get("/campus").get_data(as_text=True)
+        self.assertIn('class="school-map enter"', start)
+        self.assertIn('src="/static/nis-uralsk.jpg"', start)
+        self.assertIn('href="/dormitory">Общежитие', start)
+        floor = self.client.get("/campus?building=dormitory&floor=3", follow_redirects=True)
+        self.assertEqual(floor.request.path, "/dormitory")
+        floor = floor.get_data(as_text=True)
+        self.assertIn('href="/dormitory?floor=3" aria-current="true"', floor)
+        self.assertIn('class="floor-diagram"', floor)
+        self.assertIn("Комната для самоподготовки", floor)
+        self.assertIn('href="/?place=dormitory&amp;floor=3"', floor)
+        invalid = self.client.get("/campus?building=dormitory&floor=99")
+        self.assertEqual(invalid.location, "/dormitory?floor=1")
+
+    def latest_discussion(self):
+        conn = db.connect()
+        try:
+            return conn.execute("SELECT p.id, t.code FROM public_posts AS p JOIN tickets AS t ON t.id = p.ticket_id "
+                                "ORDER BY p.id DESC LIMIT 1").fetchone()
+        finally:
+            conn.close()
+
+    def approve(self, moderator, kind, item_id, current_state="pending"):
+        return self.post(moderator, f"/moderator/discussions/{kind}/{item_id}",
+                         current_state=current_state, state="published")
+
+    def test_dormitory_directory_prefills_the_form_and_room_stays_private(self):
+        directory = self.client.get("/dormitory").get_data(as_text=True)
+        self.assertIn("НИШ Уральска", directory)
+        self.assertIn("Прачечная", directory)
+        upper_floor = self.client.get("/dormitory?floor=2").get_data(as_text=True)
+        self.assertIn('href="/dormitory?floor=2" aria-current="true"', upper_floor)
+        self.assertIn("Комната для самоподготовки", upper_floor)
+        self.assertNotIn("Прачечная", upper_floor)
+        self.assertIn('href="/?place=dormitory&amp;floor=2"', upper_floor)
+        form = self.client.get("/?place=dormitory&floor=2").get_data(as_text=True)
+        self.assertIn('<option value="dormitory" selected>', form)
+        self.assertIn('<option value="2" selected>', form)
+        self.assertIn("Другие филиалы НИШ пока недоступны", form)
+        self.assertEqual(self.send(self.client, place="dormitory", floor="4").status_code, 400)
+
+        result = self.send(self.client, place="dormitory", floor="2", dorm_topic="water", room="Жилая-Х9",
+                           text="В закрытой заявке есть подробности.",
+                           share_public="1", public_text="Общая проблема с отоплением.")
+        self.assertEqual(result.status_code, 302)
+        post = self.latest_discussion()
+        before = self.client.get("/discussions").get_data(as_text=True)
+        self.assertNotIn("Общая проблема с отоплением", before)
+        self.assertEqual(self.client.get(f"/discussions/{post['id']}").status_code, 404)
+        receipt = self.client.get(result.headers["Location"]).get_data(as_text=True)
+        self.assertIn("Общежитие, 2-й этаж", receipt)
+        self.assertIn("Жилая-Х9", receipt)
+        self.assertIn("На проверке", receipt)
+
+        mod = self.new_client()
+        self.login(mod)
+        self.assertEqual(self.approve(mod, "posts", post["id"]).status_code, 303)
+        c = self.new_client()
+        self.assertNotIn("Общая проблема", c.get("/discussions?area=school").get_data(as_text=True))
+        self.assertIn("Общая проблема", c.get("/discussions?area=dormitory").get_data(as_text=True))
+        public = c.get(f"/discussions/{post['id']}").get_data(as_text=True)
+        self.assertIn("Общая проблема с отоплением", public)
+        for private in ("Жилая-Х9", "2-й этаж", "В закрытой заявке", post["code"]):
+            self.assertNotIn(private, public)
+
+    def test_private_by_default_and_requires_a_separate_public_text(self):
+        self.assertEqual(self.send(self.client, public_text="Прислано без согласия").status_code, 302)
+        self.assertIsNone(self.latest_discussion())
+        response = self.send(self.client, share_public="1", public_text="   ")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("отдельный текст", response.get_data(as_text=True))
+        self.assertEqual(self.count(), 1)
+
+    def test_anonymous_comments_are_moderated_and_can_be_hidden(self):
+        self.send(self.client, share_public="1", public_text="Тема про общую зону")
+        post_id = self.latest_discussion()["id"]
+        path = f"/discussions/{post_id}"
+        mod = self.new_client()
+        self.login(mod)
+        self.assertEqual(self.approve(mod, "posts", post_id).status_code, 303)
+        guest = self.new_client()
+        self.assertEqual(guest.get("/moderator/discussions").status_code, 302)
+        self.assertEqual(guest.post(f"{path}/comments", data={"comment": "Без токена"}).status_code, 400)
+        self.assertEqual(self.post(guest, f"{path}/comments", comment="    ").status_code, 422)
+        text = "Можно обсудить удобное время."
+        sent = self.post(guest, f"{path}/comments", comment=text)
+        self.assertEqual(sent.status_code, 303)
+        public = guest.get(sent.headers["Location"]).get_data(as_text=True)
+        self.assertIn("Комментарий отправлен на проверку", public)
+        self.assertNotIn(text, public)
+        queue = mod.get("/moderator/discussions?kind=comments").get_data(as_text=True)
+        self.assertIn(text, queue)
+        self.assertIn("Тема про общую зону", queue)
+
+        conn = db.connect()
+        try:
+            comment_id = conn.execute("SELECT id FROM public_comments WHERE post_id = ?", (post_id,)).fetchone()[0]
+        finally:
+            conn.close()
+        self.assertEqual(self.approve(mod, "comments", comment_id).status_code, 303)
+        self.assertEqual(self.approve(mod, "comments", comment_id).status_code, 409)
+        self.assertIn(text, guest.get(path).get_data(as_text=True))
+        self.assertEqual(self.post(mod, f"/moderator/discussions/comments/{comment_id}",
+                                   current_state="published", state="hidden").status_code, 303)
+        self.assertNotIn(text, guest.get(path).get_data(as_text=True))
+        self.assertEqual(self.post(mod, f"/moderator/discussions/posts/{post_id}",
+                                   current_state="published", state="hidden").status_code, 303)
+        self.assertEqual(guest.get(path).status_code, 404)
+        self.assertEqual(self.post(guest, f"{path}/comments", comment="Скрытая тема").status_code, 404)
+
+    def test_comment_rate_limit_keeps_the_draft(self):
+        self.send(self.client, share_public="1", public_text="Вопрос об учёбе")
+        post_id = self.latest_discussion()["id"]
+        mod = self.new_client()
+        self.login(mod)
+        self.approve(mod, "posts", post_id)
+        path = f"/discussions/{post_id}/comments"
+        guest = self.new_client()
+        for index in range(config.COMMENT_LIMIT):
+            self.assertEqual(self.post(guest, path, comment=f"Сообщение {index}").status_code, 303)
+        result = self.post(guest, path, comment="Последняя попытка")
+        self.assertEqual(result.status_code, 429)
+        self.assertIn("Последняя попытка", result.get_data(as_text=True))
+
+
 class DatabaseTests(Base):
     def test_db_refuses_rejection_without_reason(self):
         code = self.make_ticket()

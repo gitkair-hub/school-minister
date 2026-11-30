@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "discussion_ui.html" import pages %}
+{% block title %}Публичное обсуждение{% endblock %}
+{% block content %}
+<a class="case-link" href="{{ url_for('discussions') }}">← К обсуждениям</a>
+<h1 class="enter">{{ DORMITORY_TOPICS[post.dorm_topic] if post.in_dormitory else CATEGORIES[post.category] }}</h1>
+<div class="case-grid">
+  <article class="panel">
+    <div class="discussion-meta">
+      <span>{{ 'Общежитие' if post.in_dormitory else 'Школа' }}</span>
+      <span class="badge badge-{{ post.status }}">{{ STATUSES[post.status] }}</span>
+      <span>{{ post.published_at|dt }}</span>
+    </div>
+    <p class="prewrap">{{ post.public_text }}</p>
+  </article>
+
+  <section aria-labelledby="comment-title">
+    <h2 id="comment-title">Комментарии</h2>
+    {% for message in get_flashed_messages(category_filter=['discussion']) %}
+      <p class="alert alert-ok" role="status">{{ message }}</p>
+    {% endfor %}
+    {% if error %}<p class="alert alert-error" role="alert">{{ error }}</p>{% endif %}
+    <form method="post" action="{{ url_for('discussion_comment', post_id=post.id) }}" class="panel stack" data-pending="Отправляем…">
+      <input type="hidden" name="csrf" value="{{ csrf() }}">
+      <div class="field">
+        <label for="comment">Оставить комментарий</label>
+        <textarea id="comment" name="comment" rows="3" maxlength="{{ COMMENT_MAX }}" required aria-describedby="comment-help">{{ draft }}</textarea>
+        <p class="hint" id="comment-help">До {{ COMMENT_MAX }} символов. Пишите о проблеме и предложениях. Имена, номера комнат и контакты оставляйте за пределами ленты.</p>
+      </div>
+      <button class="btn" type="submit"><span data-button-label>Отправить на проверку</span>{{ icon('send') }}</button>
+    </form>
+    <div class="discussion-list comments-list">
+      {% for comment in comments %}
+        <article class="panel">
+          <p class="discussion-meta">Анонимный комментарий · {{ comment.created_at|dt }}</p>
+          <p class="prewrap">{{ comment.text }}</p>
+        </article>
+      {% else %}
+        <p class="muted">Опубликованных комментариев пока нет.</p>
+      {% endfor %}
+    </div>
+    {{ pages('discussion', page, more, {'post_id': post.id}) }}
+  </section>
+</div>
+{% endblock %}

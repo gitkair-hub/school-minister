@@ -7,6 +7,7 @@ from flask import (Flask, abort, flash, g, make_response, redirect, render_templ
                    request, session, url_for)
 from werkzeug.middleware.proxy_fix import ProxyFix
 
+import community
 import config
 import db
 import security
@@ -52,6 +53,11 @@ def inject_globals():
         "NEXT_STATUSES": config.NEXT_STATUSES,
         "STATUS_HINTS": config.STATUS_HINTS,
         "TEXT_MAX": config.TEXT_MAX,
+        "PUBLIC_TEXT_MAX": config.PUBLIC_TEXT_MAX,
+        "COMMENT_MAX": config.COMMENT_MAX,
+        "DORMITORY_FLOORS": config.DORMITORY_FLOORS,
+        "DORMITORY_TOPICS": config.DORMITORY_TOPICS,
+        "COMMUNITY_STATES": config.COMMUNITY_STATES,
         "is_mod": bool(session.get("mod")),
     }
 
@@ -133,7 +139,12 @@ def server_error(_e):
 
 @app.get("/")
 def index():
-    return render_template("submit.html", values={}, errors={})
+    values = {}
+    if request.args.get("place") == "dormitory":
+        values = {"place": "dormitory", "floor": request.args.get("floor", "")}
+    if request.args.get("discussion") == "1":
+        values["open_discussion"] = "1"
+    return render_template("submit.html", values=values, errors={})
 
 
 @app.post("/")
@@ -205,6 +216,73 @@ def status():
     return render_template("status.html", ticket=ticket, searched=True)
 
 
+# ---------------------------------------------------------------- общежитие и открытые обсуждения
+
+def dormitory_floor():
+    floor = request.args.get("floor", 1, type=int)
+    return floor if floor in config.DORMITORY_FLOORS else 1
+
+
+@app.get("/campus")
+def campus():
+    if request.args.get("building") == "dormitory":
+        return redirect(url_for("dormitory", floor=dormitory_floor()))
+    return render_template("campus.html")
+
+
+@app.get("/dormitory")
+def dormitory():
+    floor = dormitory_floor()
+    return render_template("dormitory.html", floor=floor, zones=config.DORMITORY_FLOORS[floor])
+
+
+@app.get("/discussions")
+def discussions():
+    area = request.args.get("area", "")
+    if area not in {"school", "dormitory"}:
+        area = ""
+    page = min(parse_page(request.args.get("page")), 10_000)
+    posts, more = community.list_public_posts(db.get(), area, page)
+    return render_template("discussions.html", posts=posts, area=area, page=page, more=more)
+
+
+def render_discussion(post_id: int, *, page: int = 1, draft: str = "", error=None, code=200):
+    if not 0 < post_id < 2**63:
+        abort(404)
+    conn = db.get()
+    post = community.get_public_post(conn, post_id)
+    if post is None:
+        abort(404)
+    comments, more = community.list_public_comments(conn, post_id, page)
+    return render_template("discussion.html", post=post, comments=comments, more=more,
+                           page=page, draft=draft, error=error), code
+
+
+@app.get("/discussions/<int:post_id>")
+def discussion(post_id: int):
+    return render_discussion(post_id, page=min(parse_page(request.args.get("page")), 10_000))
+
+
+@app.post("/discussions/<int:post_id>/comments")
+def discussion_comment(post_id: int):
+    if not 0 < post_id < 2**63:
+        abort(404)
+    draft = community.clean_text(request.form.get("comment", ""))
+    if not draft or len(draft) > config.COMMENT_MAX or "\x00" in draft:
+        return render_discussion(post_id, draft=draft, code=422,
+                                 error=f"Введите комментарий до {config.COMMENT_MAX} символов.")
+    try:
+        community.add_comment(db.get(), post_id, draft,
+                              device_key=security.device_key(device_token()), ip=ip())
+    except community.Missing:
+        abort(404)
+    except security.RateLimited as exc:
+        return render_discussion(post_id, draft=draft, code=429,
+                                 error=f"Лимит комментариев исчерпан. Попробуйте через {minutes(exc.retry_after)} мин.")
+    flash("Комментарий отправлен на проверку.", "discussion")
+    return redirect(url_for("discussion", post_id=post_id), code=303)
+
+
 # ---------------------------------------------------------------- модератор
 
 @app.route("/moderator/login", methods=["GET", "POST"])
@@ -268,6 +346,40 @@ def moderator():
     if status_filter not in config.STATUSES:
         status_filter = ""
     return render_moderator(status_filter, parse_page(request.args.get("page")))
+
+
+@app.get("/moderator/discussions")
+@security.mod_required
+def moderate_discussions():
+    kind = request.args.get("kind", "posts")
+    if kind not in {"posts", "comments"}:
+        kind = "posts"
+    state = request.args.get("state", "pending")
+    if state not in config.COMMUNITY_STATES:
+        state = "pending"
+    page = min(parse_page(request.args.get("page")), 10_000)
+    items, more = community.moderation_queue(db.get(), kind, state, page)
+    return render_template("moderation_discussion.html", items=items, kind=kind,
+                           state=state, page=page, more=more)
+
+
+@app.post("/moderator/discussions/<kind>/<int:item_id>")
+@security.mod_required
+def moderate_discussion_item(kind: str, item_id: int):
+    if kind not in {"posts", "comments"} or not 0 < item_id < 2**63:
+        abort(404)
+    expected = request.form.get("current_state", "")
+    new_state = request.form.get("state", "")
+    if expected not in config.COMMUNITY_STATES or new_state not in {"published", "hidden"} or expected == new_state:
+        abort(400)
+    try:
+        community.moderate(db.get(), kind, item_id, expected, new_state)
+    except community.Missing:
+        abort(404)
+    except community.Stale:
+        return error_page(409, "Запись уже проверена", "Откройте очередь заново, чтобы увидеть актуальное решение.")
+    flash("Запись опубликована." if new_state == "published" else "Запись скрыта.", "moderation")
+    return redirect(url_for("moderate_discussions", kind=kind, state=expected), code=303)
 
 
 @app.post("/moderator/tickets/<int:ticket_id>")

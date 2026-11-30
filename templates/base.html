@@ -2,7 +2,9 @@
 {% macro nav_links() %}
   <a href="{{ url_for('index') }}" {% if request.endpoint in ('index', 'submit') %}aria-current="page"{% endif %}>{{ icon('pen') }}<span>Написать</span></a>
   <a href="{{ url_for('status') }}" {% if request.endpoint in ('status', 'sent_status') %}aria-current="page"{% endif %}>{{ icon('search') }}<span>Проверить статус</span></a>
-  {% if is_mod %}<a href="{{ url_for('moderator') }}" {% if request.endpoint in ('moderator', 'moderator_update') %}aria-current="page"{% endif %}>{{ icon('shield') }}<span>Модерация</span></a>{% endif %}
+  <a href="{{ url_for('campus') }}" {% if request.endpoint in ('campus', 'dormitory') %}aria-current="page"{% endif %}>{{ icon('room') }}<span>Карта НИШ</span></a>
+  <a href="{{ url_for('discussions') }}" {% if request.endpoint in ('discussions', 'discussion', 'discussion_comment') %}aria-current="page"{% endif %}>{{ icon('chat') }}<span>Обсуждения</span></a>
+  {% if is_mod %}<a href="{{ url_for('moderator') }}" {% if request.endpoint in ('moderator', 'moderator_update', 'moderate_discussions', 'moderate_discussion_item') %}aria-current="page"{% endif %}>{{ icon('shield') }}<span>Модерация</span></a>{% endif %}
 {% endmacro %}
 <!doctype html>
 <html lang="ru">
@@ -14,14 +16,15 @@
   <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
   <script src="{{ url_for('static', filename='appearance.js') }}"></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
   <script src="{{ url_for('static', filename='app.js') }}" defer></script>
 </head>
 <body>
   <div class="site-opening" aria-hidden="true">
     <div class="site-opening-content">
-      <img src="{{ url_for('static', filename='brand-mark.svg') }}" alt="" width="72" height="72">
+      <img src="{{ url_for('static', filename='brand-mark.svg') }}" alt="" width="76" height="76">
       <strong>Школьные обращения</strong>
-      <span>Загрузка сайта…</span>
+      <span>НИШ Уральск</span>
       <div class="site-opening-indicator"></div>
     </div>
   </div>
@@ -30,7 +33,7 @@
     <div class="wrap bar">
       <a class="brand" href="{{ url_for('index') }}">
         <img src="{{ url_for('static', filename='brand-mark.svg') }}" alt="" width="44" height="44">
-        <span><strong>Школьные обращения</strong><small>Сервис для учеников</small></span>
+        <span><strong>Школьные обращения</strong><small>НИШ Уральск · учебный прототип</small></span>
       </a>
 
       <nav class="main-nav" aria-label="Основное меню">{{ nav_links() }}</nav>
@@ -52,8 +55,8 @@
             <fieldset>
               <legend>Цветовая палитра</legend>
               <div class="palette-options">
-                {% for value, label in [('indigo', 'Индиго'), ('teal', 'Бирюза'), ('sage', 'Шалфей'), ('amber', 'Янтарь'), ('rose', 'Роза'), ('graphite', 'Графит')] %}
-                  <label class="setting"><input type="radio" name="appearance-palette" value="{{ value }}" {% if value == 'indigo' %}checked{% endif %}><span><i class="swatch" data-palette="{{ value }}" aria-hidden="true"></i>{{ label }}</span></label>
+                {% for value, label in [('sage', 'Шалфей'), ('blue', 'Синий'), ('teal', 'Бирюза'), ('amber', 'Янтарь'), ('rose', 'Роза'), ('graphite', 'Графит')] %}
+                  <label class="setting"><input type="radio" name="appearance-palette" value="{{ value }}" {% if value == 'sage' %}checked{% endif %}><span><i class="swatch" data-palette="{{ value }}" aria-hidden="true"></i>{{ label }}</span></label>
                 {% endfor %}
               </div>
             </fieldset>
@@ -73,7 +76,7 @@
   </main>
 
   <footer class="wrap foot">
-    <span>Школьные обращения</span>
+    <span>НИШ Уральск · учебный прототип</span>
     {% if is_mod %}
       <form method="post" action="{{ url_for('moderator_logout') }}">
         <input type="hidden" name="csrf" value="{{ csrf() }}">
