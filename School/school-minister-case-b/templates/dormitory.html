@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "campus_ui.html" import buildings %}
+{% from "dormitory_map.html" import floor_drawing %}
+{% block title %}Карта общежития · НИШ Уральск{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<header class="community-intro enter">
+  <div class="case-lead"><div class="tile-icon">{{ icon('room') }}</div><h1>Карта общежития</h1></div>
+  <p class="lead">Выберите этаж и отметьте нужные помещения. Повторное нажатие снимает выбор.</p>
+</header>
+{{ buildings('dormitory') }}
+
+<div class="floor-map">
+  <section class="panel floor-map-building" aria-labelledby="floor-menu-title">
+    <h2 id="floor-menu-title">Выбрать этаж</h2>
+    <nav class="floor-levels" aria-labelledby="floor-menu-title">
+      {% for level in DORMITORY_FLOORS %}
+        <a class="floor-level" href="{{ url_for('dormitory', floor=level) }}"{% if floor == level %} aria-current="true"{% endif %}>
+          <strong>{{ level }}-й этаж</strong>
+          {{ icon('arrow') }}
+        </a>
+      {% endfor %}
+    </nav>
+  </section>
+
+  <section class="panel floor-map-detail enter" aria-labelledby="floor-title" data-floor-map>
+    <div class="section-heading">
+      <div class="tile-icon" aria-hidden="true">{{ floor }}</div>
+      <h2 id="floor-title">{{ floor }}-й этаж</h2>
+    </div>
+    {% set plan_url = url_for('static', filename='dormitory/floor-' ~ floor ~ '.png') %}
+    <figure class="floor-plan">
+      <div class="map-toolbar" data-map-toolbar hidden role="group" aria-label="Масштаб карты">
+        <button type="button" data-map-action="out" aria-label="Уменьшить карту">−</button>
+        <button type="button" data-map-action="reset" aria-label="Вернуть исходный масштаб">100%</button>
+        <button type="button" data-map-action="in" aria-label="Приблизить карту">+</button>
+      </div>
+      <div class="map-viewport" data-map-viewport data-zoom="1" tabindex="0" role="region"
+           aria-label="Прокручиваемая схема этажа">
+        {{ floor_drawing(floor, rooms) }}
+      </div>
+      <figcaption>
+        <span class="map-legend">Помещения · схема без масштаба</span>
+        <a class="case-link" href="{{ plan_url }}" target="_blank" rel="noopener">Фото плана ↗</a>
+      </figcaption>
+    </figure>
+    <div class="map-selected" data-map-summary hidden>
+      <div class="map-selection" data-map-selection role="status"></div>
+      <button class="link" type="button" data-map-clear>Снять выбор</button>
+    </div>
+    <div class="campus-actions">
+      <a class="btn" data-map-form-link href="{{ url_for('index', place='dormitory', floor=floor) }}">{{ icon('pen') }} <span data-map-form-label>Написать про {{ floor }}-й этаж</span></a>
+      <a class="case-link" href="{{ url_for('discussions', area='dormitory') }}">{{ icon('chat') }} Обсуждения общежития</a>
+    </div>
+    <section class="floor-commons" aria-labelledby="floor-commons-title">
+      <h3 id="floor-commons-title">Помещения на этаже</h3>
+      <ul class="floor-zones">
+        {% for number, room in rooms.items() %}
+          <li id="zone-{{ number }}">
+            <a href="#zone-{{ number }}" data-map-zone="{{ number }}" data-zone-name="{{ room.name }}">
+              <span class="zone-number">№ {{ number }}</span><span>{{ room.name }}</span>
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,14 @@
+{% macro buildings(current) %}
+<nav class="tabs building-tabs" aria-label="Здания НИШ Уральска">
+  <a href="{{ url_for('campus') }}"{% if current == 'school' %} aria-current="page"{% endif %}>Школа</a>
+  <a href="{{ url_for('dormitory') }}"{% if current == 'dormitory' %} aria-current="page"{% endif %}>Общежитие</a>
+</nav>
+{% endmacro %}
+
+{% macro school_photo() %}
+<figure class="school-photo enter">
+  <img src="{{ url_for('static', filename='nis-uralsk.jpg') }}" width="604" height="373" fetchpriority="high"
+       alt="Фасад Назарбаев Интеллектуальной школы в Уральске">
+  <figcaption>Архивное фото, 2014 · <a href="https://commons.wikimedia.org/wiki/File:Орал_қаласындағы_НЗМ.jpg">Аян Жанайсов</a> · <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a></figcaption>
+</figure>
+{% endmacro %}
