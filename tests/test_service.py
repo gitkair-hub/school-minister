@@ -422,13 +422,18 @@ class CommunityTests(Base):
         campus = self.client.get("/campus?floor=99").get_data(as_text=True)
         self.assertIn('href="/campus?floor=1" aria-current="true"', campus)
 
-    def test_school_floor_image_links_open_standalone_svg(self):
+    def test_school_floor_image_links_open_svg_and_photo(self):
         namespace = {"svg": "http://www.w3.org/2000/svg"}
         for floor, number in [(1, "133"), (2, "201"), (3, "306")]:
             with self.subTest(floor=floor):
                 image_url = f"/campus/plan/{floor}.svg"
+                photo_url = f"/static/school/floor-{floor}.png"
                 html = self.client.get(f"/campus?floor={floor}").get_data(as_text=True)
+                self.assertIn(f'href="{photo_url}" target="_blank"', html)
                 self.assertIn(f'href="{image_url}" target="_blank"', html)
+                with self.client.get(photo_url) as photo:
+                    self.assertEqual(photo.status_code, 200)
+                    self.assertEqual(photo.mimetype, "image/png")
                 image = self.client.get(image_url)
                 self.assertEqual(image.status_code, 200)
                 self.assertEqual(image.mimetype, "image/svg+xml")

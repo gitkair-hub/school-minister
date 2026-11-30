@@ -33,7 +33,10 @@
             <span class="map-legend map-legend-corridor">Коридоры</span>
             <span>Схема без масштаба</span>
           </span>
-          <a class="case-link" href="{{ url_for('school_plan_image', floor=floor) }}" target="_blank" rel="noopener">Изображение плана ↗</a>
+          <span class="school-plan-links">
+            <a class="case-link" href="{{ url_for('static', filename='school/floor-' ~ floor ~ '.png') }}" target="_blank" rel="noopener">Фото плана ↗</a>
+            <a class="case-link" href="{{ url_for('school_plan_image', floor=floor) }}" target="_blank" rel="noopener">SVG-схема ↗</a>
+          </span>
         </figcaption>
       </figure>
       {{ map_selection() }}

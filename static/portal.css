@@ -131,7 +131,7 @@
 .school-floor-map .map-zone:not([aria-pressed="true"]):not(:hover):not(:focus-visible) path {
   fill: var(--school-room-fill, var(--surface-raised));
 }
-.school-map-key { display: flex; flex-wrap: wrap; gap: .25rem .85rem; }
+.school-map-key, .school-plan-links { display: flex; flex-wrap: wrap; gap: .25rem .85rem; }
 .school-map-key .map-legend::before { background: var(--school-room-fill, var(--surface-raised)); }
 .school-map-key .map-legend-corridor::before {
   border-color: var(--control-line);
