@@ -55,7 +55,9 @@ def clean_form(form):
     text = form.get("text", "").replace("\r\n", "\n").replace("\r", "\n").strip()
 
     dormitory, public_text, errors = community.clean_submission(form)
-    if category not in config.CATEGORIES:
+    if dormitory is not None:
+        category = "other"
+    elif category not in config.CATEGORIES:
         errors["category"] = "Выберите категорию."
     if not text:
         errors["text"] = "Напишите, что случилось."
@@ -103,19 +105,28 @@ LEFT JOIN public_posts AS p ON p.ticket_id = t.id
 """
 
 
+def _ticket_select(conn):
+    if db.community_ready(conn):
+        return _TICKET_DETAILS
+    return """
+SELECT t.*, NULL AS dorm_floor, NULL AS dorm_topic, NULL AS discussion_id, NULL AS discussion_state
+FROM tickets AS t
+"""
+
+
 def get_by_code(conn, code: str):
-    return conn.execute(_TICKET_DETAILS + " WHERE t.code = ?", (code,)).fetchone()
+    return conn.execute(_ticket_select(conn) + " WHERE t.code = ?", (code,)).fetchone()
 
 
 # ---------------------------------------------------------------- модератор
 
 def get_by_id(conn, ticket_id: int):
-    return conn.execute(_TICKET_DETAILS + " WHERE t.id = ?", (ticket_id,)).fetchone()
+    return conn.execute(_ticket_select(conn) + " WHERE t.id = ?", (ticket_id,)).fetchone()
 
 
 def list_tickets(conn, status: str = "", page: int = 1):
     """Одна страница обращений (config.PAGE_SIZE штук), свежие сначала. Страницы нумеруются с 1."""
-    sql = _TICKET_DETAILS
+    sql = _ticket_select(conn)
     args = ()
     if status:
         sql += " WHERE t.status = ?"
@@ -146,7 +157,7 @@ def update_ticket(conn, ticket_id: int, version: int, new_status: str, reply: st
         raise Invalid(f"Причина слишком длинная (максимум {config.REASON_MAX} символов).")
 
     with db.tx(conn):
-        row = get_by_id(conn, ticket_id)
+        row = conn.execute("SELECT status, version, reject_reason FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
         if row is None:
             raise NotFound
         if row["version"] != version:

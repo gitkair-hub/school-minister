@@ -439,6 +439,11 @@ class CommunityTests(Base):
         upper_floor = self.client.get("/dormitory?floor=2").get_data(as_text=True)
         self.assertIn('href="/dormitory?floor=2" aria-current="true"', upper_floor)
         self.assertIn("Комната для самоподготовки", upper_floor)
+        self.assertIn("№ 33", upper_floor)
+        self.assertNotIn("№ 52", upper_floor)
+        top_floor = self.client.get("/dormitory?floor=3").get_data(as_text=True)
+        self.assertIn("№ 52", top_floor)
+        self.assertNotIn("№ 33", top_floor)
         self.assertNotIn("Прачечная", upper_floor)
         self.assertIn('href="/?place=dormitory&amp;floor=2"', upper_floor)
         form = self.client.get("/?place=dormitory&floor=2").get_data(as_text=True)
@@ -447,7 +452,7 @@ class CommunityTests(Base):
         self.assertIn("Другие филиалы НИШ пока недоступны", form)
         self.assertEqual(self.send(self.client, place="dormitory", floor="4").status_code, 400)
 
-        result = self.send(self.client, place="dormitory", floor="2", dorm_topic="water", room="Жилая-Х9",
+        result = self.post(self.client, "/", place="dormitory", floor="2", dorm_topic="water", room="Жилая-Х9",
                            text="В закрытой заявке есть подробности.",
                            share_public="1", public_text="Общая проблема с отоплением.")
         self.assertEqual(result.status_code, 302)
@@ -457,6 +462,8 @@ class CommunityTests(Base):
         self.assertEqual(self.client.get(f"/discussions/{post['id']}").status_code, 404)
         receipt = self.client.get(result.headers["Location"]).get_data(as_text=True)
         self.assertIn("Общежитие, 2-й этаж", receipt)
+        self.assertIn("Вода и отопление", receipt)
+        self.assertNotIn("<dt>Категория</dt>", receipt)
         self.assertIn("Жилая-Х9", receipt)
         self.assertIn("На проверке", receipt)
 
@@ -470,6 +477,18 @@ class CommunityTests(Base):
         self.assertIn("Общая проблема с отоплением", public)
         for private in ("Жилая-Х9", "2-й этаж", "В закрытой заявке", post["code"]):
             self.assertNotIn(private, public)
+
+    def test_school_appeals_work_until_community_schema_is_ready(self):
+        with mock.patch.object(db, "community_ready", return_value=False):
+            school = self.send(self.client)
+            self.assertEqual(school.status_code, 302)
+            self.assertEqual(self.client.get(school.location).status_code, 200)
+            self.assertEqual(self.client.get("/discussions").status_code, 503)
+            draft = self.post(self.client, "/", place="dormitory", floor="3",
+                              dorm_topic="quiet", text="Черновик для общежития")
+            self.assertEqual(draft.status_code, 503)
+            self.assertIn("Черновик для общежития", draft.get_data(as_text=True))
+            self.assertEqual(self.count(), 1)
 
     def test_private_by_default_and_requires_a_separate_public_text(self):
         self.assertEqual(self.send(self.client, public_text="Прислано без согласия").status_code, 302)

@@ -201,6 +201,25 @@ def init_db() -> None:
         conn.close()
 
 
+def community_ready(conn) -> bool:
+    """Проверка для PostgreSQL, где схему обновляет владелец базы."""
+    if not isinstance(conn, PgConn):
+        return True
+    return conn.execute("""
+        SELECT COALESCE(bool_and(
+            has_table_privilege(relation_oid, 'SELECT')
+            AND has_table_privilege(relation_oid, 'INSERT')
+            AND (NOT can_moderate OR has_table_privilege(relation_oid, 'UPDATE'))
+            AND relation_oid IS NOT NULL
+        ), false)
+        FROM (VALUES
+            (to_regclass('dormitory_details'), false),
+            (to_regclass('public_posts'), true),
+            (to_regclass('public_comments'), true)
+        ) AS community_tables(relation_oid, can_moderate)
+    """).fetchone()[0]
+
+
 @contextmanager
 def tx(conn):
     """Транзакция «всё или ничего».

@@ -13,11 +13,17 @@ if (textarea) {
 const place = document.querySelector("[data-place-select]");
 if (place) {
   const dormitory = document.querySelector("[data-dormitory-fields]");
+  const schoolCategory = document.querySelector("[data-school-category]");
+  const categoryChoice = schoolCategory.querySelector("input[name='category']");
   const floor = dormitory.querySelector("select[name='floor']");
   const map = document.querySelector("[data-place-map]");
   const sync = () => {
     const isDormitory = place.value === "dormitory";
     dormitory.hidden = !isDormitory;
+    dormitory.disabled = !isDormitory;
+    schoolCategory.hidden = isDormitory;
+    schoolCategory.disabled = isDormitory;
+    categoryChoice.required = !isDormitory;
     const destination = new URL(isDormitory ? map.dataset.dormitoryUrl : map.dataset.schoolUrl, location.href);
     if (isDormitory && floor.value) destination.searchParams.set("floor", floor.value);
     map.href = destination;

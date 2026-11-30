@@ -25,25 +25,6 @@
   padding: .6rem .45rem 0;
 }
 
-.school-name {
-  display: flex;
-  align-items: center;
-  gap: .55rem;
-  margin-bottom: .65rem;
-  color: var(--accent);
-  font-size: .9rem;
-  font-weight: 750;
-  letter-spacing: .045em;
-}
-
-.school-name::before {
-  content: "";
-  width: 1.25rem;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--slide-gold);
-}
-
 .portal-intro h1 {
   max-width: 15ch;
   margin-bottom: .85rem;
@@ -156,6 +137,15 @@
   line-height: 1.25;
 }
 .floor-diagram .floor-zones li:nth-child(even) { background: var(--accent-mist); }
+.zone-number {
+  padding: .2rem .4rem;
+  border-radius: .3rem;
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-size: .85rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .floor-diagram .floor-zones li:last-child,
 .floor-diagram .floor-zones li:first-child:nth-last-child(2) { grid-column: 1 / -1; }
 .floor-diagram figcaption { color: var(--muted); font-size: .86rem; }
@@ -166,7 +156,6 @@
   .portal-intro .enter:nth-child(3) { animation-delay: .13s; }
   .portal-intro .enter:nth-child(4) { animation-delay: .19s; }
   .portal-intro .enter:nth-child(5) { animation-delay: .23s; }
-  .portal-intro .enter:nth-child(6) { animation-delay: .27s; }
   .school-photo.enter { animation: photo-slide .65s var(--slide-ease) .085s backwards; }
   .site-opening-content { animation: enter .45s var(--slide-ease) backwards; }
   .header-popup[open] > .popover, .submission-public[open] > .stack { animation: enter .24s var(--slide-ease) backwards; }

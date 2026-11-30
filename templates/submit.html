@@ -4,7 +4,6 @@
 {% block content %}
 <section class="portal-hero">
   <div class="portal-intro">
-    <p class="school-name enter">НИШ Уральск</p>
     <h1 class="enter">Что можно улучшить в школе?</h1>
     <p class="lead enter">Сообщи о проблеме или предложи идею. По коду из квитанции ты сможешь увидеть статус и ответ модератора.</p>
     <div class="portal-actions enter">
@@ -27,6 +26,11 @@
     {% if limited %}
       <div class="alert alert-error" role="alert">
         Вы уже отправили 3 обращения за последний час. Следующее можно отправить через {{ limited }} мин. Ваш текст сохранён в форме ниже.
+      </div>
+    {% endif %}
+    {% if community_unavailable %}
+      <div class="alert alert-error" role="alert">
+        Сейчас нельзя отправить обращение по общежитию или предложить обсуждение. Ваш текст остался в форме. Обычное обращение по школе доступно.
       </div>
     {% endif %}
 
@@ -56,7 +60,7 @@
             {% if errors.get('floor') %}<p class="field-error" id="floor-error" role="alert">{{ errors.floor }}</p>{% endif %}
           </div>
           <div class="field">
-            <label for="dorm-topic">Тема общежития</label>
+            <label for="dorm-topic">Тема обращения</label>
             <select id="dorm-topic" name="dorm_topic" {% if errors.get('dorm_topic') %}aria-invalid="true" aria-describedby="dorm-topic-error"{% endif %}>
               {% for key, label in DORMITORY_TOPICS.items() %}<option value="{{ key }}" {% if values.get('dorm_topic', 'other') == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
             </select>
@@ -65,12 +69,12 @@
         </div>
       </fieldset>
 
-      <fieldset {% if errors.get('category') %}aria-describedby="category-error"{% endif %}>
+      <fieldset class="school-category" data-school-category{% if errors.get('category') %} aria-describedby="category-error"{% endif %}>
         <legend>О чём обращение</legend>
         <div class="chips">
           {% for key, title in CATEGORIES.items() %}
             <label class="chip">
-              <input type="radio" name="category" value="{{ key }}" required {% if values.get('category') == key %}checked{% endif %}>
+              <input type="radio" name="category" value="{{ key }}" {% if values.get('category') == key %}checked{% endif %}>
               <span>{{ icon(key) }}{{ title }}</span>
             </label>
           {% endfor %}

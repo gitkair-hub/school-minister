@@ -78,8 +78,12 @@
   <section class="case-meta reveal">
     <h2>Ваше обращение</h2>
     <dl class="facts">
-      <div><dt>Категория</dt><dd>{{ CATEGORIES[ticket.category] }}</dd></div>
-      {% if ticket.dorm_topic %}<div><dt>Место</dt><dd>Общежитие{% if ticket.dorm_floor %}, {{ ticket.dorm_floor }}-й этаж{% endif %} · {{ DORMITORY_TOPICS[ticket.dorm_topic] }}</dd></div>{% endif %}
+      {% if ticket.dorm_topic %}
+        <div><dt>Место</dt><dd>Общежитие{% if ticket.dorm_floor %}, {{ ticket.dorm_floor }}-й этаж{% endif %}</dd></div>
+        <div><dt>Тема</dt><dd>{{ DORMITORY_TOPICS[ticket.dorm_topic] }}</dd></div>
+      {% else %}
+        <div><dt>Категория</dt><dd>{{ CATEGORIES[ticket.category] }}</dd></div>
+      {% endif %}
       {% if ticket.room %}<div><dt>{{ 'Комната' if ticket.dorm_topic else 'Кабинет' }}</dt><dd>{{ ticket.room }}</dd></div>{% endif %}
       <div><dt>Отправлено</dt><dd>{{ ticket.created_at|dt }}</dd></div>
       <div><dt>Обновлено</dt><dd>{{ ticket.updated_at|dt }}</dd></div>
