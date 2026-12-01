@@ -67,10 +67,7 @@ def school_room_error(rooms: str, floor: int | None) -> str | None:
             continue
         number = "".join(match[1].split())
         listed_floor = SCHOOL_ROOM_FLOORS.get(number)
-        if listed_floor is None:
-            label = f"Кабинета № {number}" if len(number) <= 16 else "Кабинета с таким номером"
-            return f"{label} нет на карте школы. Проверьте номер или укажите название помещения."
-        if floor is not None and floor != listed_floor:
+        if listed_floor is not None and floor is not None and floor != listed_floor:
             return f"Кабинет № {number} указан на {listed_floor}-м этаже. Выберите этот этаж."
     return None
 

@@ -154,7 +154,9 @@ if (floorMap) {
     zoomReset.textContent = `${scales[zoomIndex] * 100}%`;
     zoomOut.disabled = zoomIndex === 0;
     zoomIn.disabled = zoomIndex === scales.length - 1;
-    if (lastRoom && zoomIndex > 0) {
+    if (zoomIndex === 0) {
+      viewport.scrollTo(0, 0);
+    } else if (lastRoom) {
       centerRoom(lastRoom);
     } else {
       viewport.scrollLeft = centerX * viewport.scrollWidth - viewport.clientWidth / 2;
@@ -216,28 +218,28 @@ if (floorMap) {
   renderSelection();
 }
 
-const schoolPhotoLink = document.querySelector("[data-school-photo-open]");
-const schoolPhotoDialog = document.getElementById("school-photo-dialog");
-if (schoolPhotoLink && typeof schoolPhotoDialog?.showModal === "function") {
-  const photoTemplate = schoolPhotoDialog.querySelector("template");
-  schoolPhotoLink.setAttribute("aria-haspopup", "dialog");
-  schoolPhotoLink.setAttribute("aria-controls", schoolPhotoDialog.id);
+const planPhotoLink = document.querySelector("[data-plan-photo-open]");
+const planPhotoDialog = document.getElementById("plan-photo-dialog");
+if (planPhotoLink && typeof planPhotoDialog?.showModal === "function") {
+  const photoTemplate = planPhotoDialog.querySelector("template");
+  planPhotoLink.setAttribute("aria-haspopup", "dialog");
+  planPhotoLink.setAttribute("aria-controls", planPhotoDialog.id);
 
-  schoolPhotoLink.addEventListener("click", (event) => {
+  planPhotoLink.addEventListener("click", (event) => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     if (photoTemplate.isConnected) photoTemplate.replaceWith(photoTemplate.content);
-    schoolPhotoDialog.showModal();
+    planPhotoDialog.showModal();
   });
 
-  schoolPhotoDialog.addEventListener("click", (event) => {
-    if (event.target !== schoolPhotoDialog) return;
-    const bounds = schoolPhotoDialog.getBoundingClientRect();
+  planPhotoDialog.addEventListener("click", (event) => {
+    if (event.target !== planPhotoDialog) return;
+    const bounds = planPhotoDialog.getBoundingClientRect();
     if (event.clientX < bounds.left || event.clientX > bounds.right
         || event.clientY < bounds.top || event.clientY > bounds.bottom) {
-      schoolPhotoDialog.close();
+      planPhotoDialog.close();
     }
   });
 
-  schoolPhotoDialog.addEventListener("close", () => schoolPhotoLink.focus({ preventScroll: true }));
+  planPhotoDialog.addEventListener("close", () => planPhotoLink.focus({ preventScroll: true }));
 }

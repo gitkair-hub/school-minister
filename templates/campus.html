@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "campus_ui.html" import buildings, school_photo %}
-{% from "floor_ui.html" import floor_menu, map_toolbar, map_selection, room_list %}
+{% from "floor_ui.html" import floor_menu, map_toolbar, map_selection, room_list, plan_photo_dialog %}
 {% from "school_drawing.html" import school_drawing %}
 {% block title %}Карта НИШ Уральска{% endblock %}
 {% block main_class %}wide{% endblock %}
@@ -35,7 +35,7 @@
             <span>Схема без масштаба</span>
           </span>
           <a class="case-link school-plan-photo" href="{{ plan_photo_url }}" target="_blank" rel="noopener"
-             data-school-photo-open>Фото плана</a>
+             data-plan-photo-open>Фото плана</a>
         </figcaption>
       </figure>
       {{ map_selection() }}
@@ -48,18 +48,7 @@
   </section>
 </div>
 
-<dialog class="school-photo-dialog" id="school-photo-dialog" aria-labelledby="school-photo-heading">
-  <div class="school-photo-dialog-header">
-    <h2 id="school-photo-heading">Фото плана · {{ floor }}-й этаж</h2>
-    <form method="dialog">
-      <button type="submit" class="btn btn-secondary" autofocus>Закрыть</button>
-    </form>
-  </div>
-  <template>
-    <img src="{{ plan_photo_url }}" width="1500" height="1500"
-         alt="Фотография плана {{ floor }}-го этажа школы">
-  </template>
-</dialog>
+{{ plan_photo_dialog(plan_photo_url, floor, 'школы', 1500, 1500) }}
 
 <section class="portal-hero school-overview" aria-labelledby="school-title">
   <div class="portal-intro">

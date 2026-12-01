@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "campus_ui.html" import buildings %}
 {% from "dormitory_map.html" import floor_drawing %}
-{% from "floor_ui.html" import floor_menu, map_toolbar, map_selection, room_list %}
+{% from "floor_ui.html" import floor_menu, map_toolbar, map_selection, room_list, plan_photo_dialog %}
 {% block title %}Карта общежития · НИШ Уральск{% endblock %}
 {% block main_class %}wide{% endblock %}
 {% block content %}
@@ -10,6 +10,7 @@
   <p class="lead">Выберите этаж и отметьте нужные помещения. Повторное нажатие снимает выбор.</p>
 </header>
 {{ buildings('dormitory') }}
+{% set plan_url = url_for('static', filename='dormitory/floor-' ~ floor ~ '.png') %}
 
 <div class="floor-map">
   {{ floor_menu('dormitory', DORMITORY_FLOORS, floor) }}
@@ -22,7 +23,6 @@
     <form method="get" action="{{ url_for('index', _anchor='appeal-title') }}" data-map-form>
       <input type="hidden" name="place" value="dormitory">
       <input type="hidden" name="floor" value="{{ floor }}">
-      {% set plan_url = url_for('static', filename='dormitory/floor-' ~ floor ~ '.png') %}
       <figure class="floor-plan">
         {{ map_toolbar() }}
         <div class="map-viewport" data-map-viewport data-zoom="1" tabindex="0" role="region"
@@ -31,7 +31,8 @@
         </div>
         <figcaption>
           <span class="map-legend">Помещения · схема без масштаба</span>
-          <a class="case-link" href="{{ plan_url }}" target="_blank" rel="noopener">Фото плана ↗</a>
+          <a class="case-link school-plan-photo" href="{{ plan_url }}" target="_blank" rel="noopener"
+             data-plan-photo-open>Фото плана</a>
         </figcaption>
       </figure>
       {{ map_selection() }}
@@ -43,4 +44,5 @@
     </form>
   </section>
 </div>
+{{ plan_photo_dialog(plan_url, floor, 'общежития', 1600, 900) }}
 {% endblock %}

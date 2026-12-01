@@ -29,6 +29,24 @@
 </div>
 {% endmacro %}
 
+{% macro plan_photo_dialog(url, floor, building, width, height) %}
+<dialog class="school-photo-dialog" id="plan-photo-dialog" aria-labelledby="plan-photo-heading">
+  <div class="school-photo-dialog-header">
+    <h2 id="plan-photo-heading">Фото плана · {{ floor }}-й этаж</h2>
+    <form method="dialog">
+      <button type="submit" class="btn btn-secondary" autofocus>Закрыть</button>
+    </form>
+  </div>
+  <div class="plan-photo-view">
+    <template>
+      <img src="{{ url }}" width="{{ width }}" height="{{ height }}"
+           alt="Фотография плана {{ floor }}-го этажа {{ building }}">
+    </template>
+  </div>
+  <a class="case-link" href="{{ url }}" target="_blank" rel="noopener">Открыть оригинал в полном размере {{ icon('arrow') }}</a>
+</dialog>
+{% endmacro %}
+
 {% macro room_list(rooms) %}
 <section class="floor-commons" aria-labelledby="floor-commons-title">
   <h3 id="floor-commons-title">Помещения на этаже</h3>

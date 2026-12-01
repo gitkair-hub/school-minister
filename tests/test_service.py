@@ -430,8 +430,9 @@ class CommunityTests(Base):
                 photo_url = f"/static/school/floor-{floor}.png"
                 html = self.client.get(f"/campus?floor={floor}").get_data(as_text=True)
                 self.assertIn(f'href="{photo_url}" target="_blank"', html)
-                self.assertIn('id="school-photo-dialog"', html)
+                self.assertIn('id="plan-photo-dialog"', html)
                 self.assertRegex(html, rf'<template>\s*<img src="{photo_url}"')
+                self.assertIn('Открыть оригинал в полном размере', html)
                 self.assertNotIn('class="school-plan-preview"', html)
                 self.assertNotIn(f'href="{image_url}"', html)
                 with self.client.get(photo_url) as photo:
@@ -445,20 +446,13 @@ class CommunityTests(Base):
                 self.assertIn(number, [element.text for element in svg.findall(".//svg:text", namespace)])
         self.assertEqual(self.client.get("/campus/plan/99.svg").status_code, 404)
 
-    def test_school_form_reports_missing_rooms_and_wrong_floor(self):
-        missing = self.send(self.client, place="school", school_floor="2", room="201, № 999")
-        self.assertEqual(missing.status_code, 400)
-        html = missing.get_data(as_text=True)
-        self.assertIn("Кабинета № 999 нет на карте школы.", html)
-        self.assertIn('value="201, № 999"', html)
-        no_floor = self.send(self.client, place="school", room="кабинет 308")
-        self.assertEqual(no_floor.status_code, 400)
-        self.assertIn("Кабинета № 308 нет на карте школы.", no_floor.get_data(as_text=True))
+    def test_school_form_accepts_unlisted_rooms_and_reports_wrong_floor(self):
         wrong_floor = self.send(self.client, place="school", school_floor="2", room="каб. 133")
         self.assertEqual(wrong_floor.status_code, 400)
         self.assertIn("Кабинет № 133 указан на 1-м этаже.", wrong_floor.get_data(as_text=True))
         self.assertEqual(self.count(), 0)
-        self.assertEqual(self.send(self.client, place="school", room="136/1, Библиотека").status_code, 302)
+        for rooms in ("136/1, Библиотека", "кабинет 308", "201, № 999"):
+            self.assertEqual(self.send(self.client, place="school", room=rooms).status_code, 302)
 
     def test_school_map_prefills_and_saves_multiple_rooms(self):
         form = self.client.get("/", query_string={
@@ -498,6 +492,7 @@ class CommunityTests(Base):
                 photo_url = f"/static/dormitory/floor-{level}.png"
                 page = self.client.get(f"/dormitory?floor={level}").get_data(as_text=True)
                 self.assertIn(f'href="{photo_url}" target="_blank"', page)
+                self.assertRegex(page, rf'<template>\s*<img src="{photo_url}"')
                 self.assertIn(f"Виртуальная карта общежития, {level}-й этаж", page)
                 for number in rooms:
                     self.assertIn(f'data-map-zone="{number}"', page)

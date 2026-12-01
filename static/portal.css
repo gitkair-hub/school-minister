@@ -115,6 +115,7 @@
   --school-room-fill: color-mix(in srgb, var(--surface-raised) 86%, var(--accent));
 }
 .school-floor-map .map-viewport { max-height: min(66vh, 35rem); }
+.school-floor-map .map-viewport[data-zoom="1"] .virtual-floor { height: auto; max-height: min(64vh, 34.5rem); }
 .school-floor-map .map-room-number { font-size: 30px; }
 .school-floor-map .map-room-label { font-size: 13px; }
 .school-floor-map .map-shell { stroke-width: 3; }
@@ -213,10 +214,11 @@
   width: auto;
   height: auto;
   max-width: 100%;
-  max-height: calc(100dvh - 8rem);
+  max-height: calc(100dvh - 10rem);
   margin-inline: auto;
   border-radius: var(--radius-control);
 }
+.school-photo-dialog .case-link { width: fit-content; margin: .45rem auto 0; }
 .map-legend { display: inline-flex; align-items: center; gap: .4rem; }
 .map-legend::before {
   content: "";
